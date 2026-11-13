@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Index — maquettes Atelier CV</title>
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<!--
+Index des maquettes statiques d'Atelier CV.
+Spec de référence : docs/factory/ux.md (§3 Inventaire). Jetons : mockups.css (§8).
+Ouvrir directement en file:// ; aucune ressource externe.
+-->
+<header class="doc-head">
+<h1>Atelier CV — maquettes</h1>
+<p>Une page par écran de l'inventaire de la spec UX (<a href="../../ux.md">docs/factory/ux.md</a>, §3). Chaque page montre tous les états de l'écran, avec les textes définitifs, dans des cadres à la taille réelle (fenêtre de portable 1280 × 720 px).</p>
+<p>En cas d'écart entre une maquette et la spec, la spec prévaut.</p>
+</header>
+<table class="index-table">
+<thead><tr><th scope="col">Écran</th><th scope="col">Maquette</th><th scope="col">Exigences</th><th scope="col">États</th></tr></thead>
+<tbody>
+<tr><td>S0 — Coquille (en-tête, onglets, assistant ancré, bannières)</td><td><a href="shell.html">shell.html</a></td><td>FR12, FR19, NFR9–NFR11, NFR13</td><td>default, offre-tab, first-run, corrupt, save-error, collapsed, narrow</td></tr>
+<tr><td>S1 — Onglet CV (éditeur, aperçu A4, export)</td><td><a href="cv.html">cv.html</a></td><td>FR1–FR12, FR23, NFR1</td><td>empty, filled, editor-complete, multipage, export, after-accept, narrow</td></tr>
+<tr><td>S2 — Onglet Offre</td><td><a href="offre.html">offre.html</a></td><td>FR13–FR19, NFR5, NFR6</td><td>empty, invalid-url, loading, error-fetch, paste, paste-loading, paste-too-long, error-model, result, result-partial, result-pasted, result-truncated</td></tr>
+<tr><td>S3 — Assistant, cartes C1 Correspondance et C2 Proposition</td><td><a href="assistant.html">assistant.html</a></td><td>FR20–FR27, NFR3</td><td>welcome, responding, text, no-offer, match, proposal-pending, proposal-accepted, proposal-refused, proposal-stale, proposal-list, invalid-target, error</td></tr>
+<tr><td>X1 — Commandes exploitant (CLI)</td><td>Pas de maquette (spec §4.4)</td><td>FR28–FR32</td><td>—</td></tr>
+</tbody>
+</table>
+</body>
+</html>
