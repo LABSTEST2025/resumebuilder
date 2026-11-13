@@ -1,0 +1,7 @@
+{
+  "path": ["src", "agent/resume_agent"],
+  "ignore": ["**/*.test.*", "**/tests/**", "**/a2ui_schemas/**"],
+  "minTokens": 60,
+  "threshold": 3,
+  "reporters": ["console"]
+}

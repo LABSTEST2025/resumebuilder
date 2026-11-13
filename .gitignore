@@ -6,3 +6,12 @@ coverage/
 .next/
 playwright-report/
 test-results/
+.env
+.env.*
+!.env.example
+.factory-scratch/
+agent/.venv/
+*.tsbuildinfo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

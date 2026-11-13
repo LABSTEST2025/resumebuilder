@@ -1,0 +1,39 @@
+[project]
+name = "resume-agent"
+version = "0.1.0"
+description = "Agent LangGraph de l'atelier CV (AG-UI + A2UI via CopilotKit)"
+requires-python = ">=3.12"
+dependencies = [
+    "ag-ui-langgraph[fastapi]>=0.0.47",
+    "copilotkit>=0.1.96",
+    "crawl4ai==0.9.5",
+    "fastapi>=0.162.4",
+    "httpcore>=1.0.9",
+    "httpx>=0.28.1",
+    "langchain>=1.4.10",
+    "langchain-openai>=1.7.4",
+    "langgraph>=1.2.20",
+    "playwright==1.65.*",
+    "pydantic>=2.12",
+    "python-dotenv>=1.2.4",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.3",
+    "mypy>=1.18",
+    "pytest>=8.4",
+    "pytest-asyncio>=1.0",
+    "pytest-cov>=6.2",
+    "ruff>=0.14",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = ["integration: navigateur réel"]

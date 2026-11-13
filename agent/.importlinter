@@ -1,0 +1,92 @@
+[importlinter]
+root_package = resume_agent
+include_external_packages = True
+
+# Les couches hautes orchestrent les basses, jamais l'inverse → une couche basse renvoie des données ou lève `AppError` ; c'est `api.app` qui assemble. `fetch` et `llm` reçoivent `Settings` en paramètre (import du type `config` autorisé, couche inférieure).
+[importlinter:contract:layers]
+name = layers
+type = layers
+layers =
+    resume_agent.api
+    resume_agent.chat | resume_agent.extraction
+    resume_agent.fetch | resume_agent.llm
+    resume_agent.domain | resume_agent.config
+
+# Le domaine (CV, cibles, couverture) est la règle métier partagée avec le front : pur et testable → recevez les valeurs en paramètre.
+[importlinter:contract:domain-pure]
+name = domain-pure
+type = forbidden
+source_modules =
+    resume_agent.domain
+forbidden_modules =
+    langchain
+    langchain_core
+    langchain_openai
+    langgraph
+    copilotkit
+    fastapi
+    httpx
+    httpcore
+    crawl4ai
+    resume_agent.config
+
+# Le chat ne récupère jamais de page (hors périmètre, et surface SSRF) ni n'analyse d'offre → l'offre arrive déjà analysée dans l'état de l'agent.
+[importlinter:contract:chat-never-fetches]
+name = chat-never-fetches
+type = forbidden
+source_modules =
+    resume_agent.chat
+forbidden_modules =
+    resume_agent.fetch
+    resume_agent.extraction
+    httpx
+    httpcore
+    crawl4ai
+
+# La récupération ne connaît ni le modèle ni le CV → elle renvoie un `FetchedPage` à `extraction.service`.
+[importlinter:contract:fetch-isolated]
+name = fetch-isolated
+type = forbidden
+source_modules =
+    resume_agent.fetch
+forbidden_modules =
+    resume_agent.llm
+    resume_agent.chat
+    resume_agent.extraction
+    langchain
+    langchain_core
+    langchain_openai
+
+# Le module modèle ne fait que fabriquer le modèle et les prompts → l'orchestration se fait dans `chat` ou `extraction`.
+[importlinter:contract:llm-isolated]
+name = llm-isolated
+type = forbidden
+source_modules =
+    resume_agent.llm
+forbidden_modules =
+    resume_agent.fetch
+    resume_agent.chat
+    resume_agent.extraction
+    httpx
+    httpcore
+    crawl4ai
+
+# Crawl4AI pilote un navigateur : seul `fetch.crawl4ai_fetcher` l'importe, derrière `BrowserEgressGuard` → importez `crawl4ai_fetcher` ou, mieux, appelez `select_fetcher()` qui fournit un `OfferFetcher`.
+[importlinter:contract:crawl4ai-confined]
+name = crawl4ai-confined
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    resume_agent.api
+    resume_agent.chat
+    resume_agent.extraction
+    resume_agent.llm
+    resume_agent.domain
+    resume_agent.config
+    resume_agent.fetch.ports
+    resume_agent.fetch.url_guard
+    resume_agent.fetch.safe_http
+    resume_agent.fetch.firecrawl_fetcher
+    resume_agent.fetch.select
+forbidden_modules =
+    crawl4ai
