@@ -1,0 +1,93 @@
+"""Unit tests for the agent health endpoint."""
+
+from fastapi.testclient import TestClient
+
+from resume_agent.api.app import create_app
+from resume_agent.config import Settings
+
+
+def _client(settings: Settings) -> TestClient:
+    return TestClient(create_app(settings))
+
+
+def test_health_reports_fake_and_crawl4ai_without_secrets() -> None:
+    settings = Settings.from_env(
+        {
+            "LLM_MODE": "fake",
+            "OPENROUTER_API_KEY": "test-openrouter-key",
+            "FIRECRAWL_API_KEY": "",
+        }
+    )
+    response = _client(settings).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "llmMode": "fake",
+        "fetcher": "crawl4ai",
+    }
+    body = response.text
+    assert "test-openrouter-key" not in body
+    assert "OPENROUTER_API_KEY" not in body
+    assert "FIRECRAWL_API_KEY" not in body
+
+
+def test_health_reports_openrouter_and_crawl4ai() -> None:
+    settings = Settings.from_env(
+        {
+            "LLM_MODE": "openrouter",
+            "OPENROUTER_API_KEY": "test-openrouter-key",
+            "FIRECRAWL_API_KEY": "",
+        }
+    )
+    response = _client(settings).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "llmMode": "openrouter",
+        "fetcher": "crawl4ai",
+    }
+
+
+def test_health_reports_openrouter_and_firecrawl() -> None:
+    settings = Settings.from_env(
+        {
+            "LLM_MODE": "openrouter",
+            "OPENROUTER_API_KEY": "test-openrouter-key",
+            "FIRECRAWL_API_KEY": "fc-test-key",
+        }
+    )
+    response = _client(settings).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "llmMode": "openrouter",
+        "fetcher": "firecrawl",
+    }
+    body = response.text
+    assert "fc-test-key" not in body
+    assert "test-openrouter-key" not in body
+
+
+def test_health_reports_fake_and_firecrawl() -> None:
+    settings = Settings.from_env({"LLM_MODE": "fake", "FIRECRAWL_API_KEY": "fc-test-key"})
+    response = _client(settings).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "llmMode": "fake",
+        "fetcher": "firecrawl",
+    }
+
+
+def test_create_app_accepts_injected_dependencies() -> None:
+    settings = Settings.from_env({"LLM_MODE": "fake"})
+    app = create_app(settings, model=object(), fetcher=object())
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json()["llmMode"] == "fake"
+
+
+def test_create_app_only_exposes_health() -> None:
+    settings = Settings.from_env({"LLM_MODE": "fake"})
+    app = create_app(settings)
+    assert {route.path for route in app.routes} == {"/health"}
