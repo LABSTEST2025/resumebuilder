@@ -53,6 +53,7 @@ protected = [
   "pyrightconfig.json", "mypy.ini", ".coveragerc", "eslint.config.*", ".eslintrc*",
   "vitest.config.*", "jest.config.*", "playwright.config.*",
   "tsconfig.json", "ruff.toml", ".ruff.toml",
+  "opencode.json", ".opencode/**",
 ]
 # Suppressions ajoutées (noqa, type: ignore, eslint-disable, ts-ignore, nosemgrep, exclusions de
 # couverture, tests skip/only) : "review" = montrées au reviewer, qui exige une raison ; "reject" =
@@ -130,6 +131,20 @@ required_markers = ["verification", "import-rules"]   # sections vérifiées par
 
 # Commandes des CLI d'agents. Le prompt est envoyé sur stdin, le répertoire courant
 # est le worktree de la tâche. Vérifiez les options selon votre version de CLI.
+# Agents : opencode (non interactif). --standalone : serveur privé par appel, dont le répertoire de
+# travail est le worktree de la tâche ; --auto : permissions approuvées sauf refus explicite (la
+# lecture de .env est refusée par opencode.json, à la racine du projet). Le prompt arrive sur stdin.
+# Identifiants OpenRouter : ceux d'opencode (stockés par opencode, pas dans l'environnement).
+# Skills : opencode n'a pas d'option pour charger un dossier de skill ; ils sont commités dans
+# .opencode/skills/ et découverts automatiquement dans chaque worktree.
+[providers.opencode-plan]      # phases amont, plan, revues, audit : Opus 5.5
+command = ["opencode", "run", "--standalone", "--auto", "-m", "openrouter/anthropic/claude-opus-5.5"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-build]     # code : DeepSeek V4.1 Flash
+command = ["opencode", "run", "--standalone", "--auto", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
+env_allow = ["OPENCODE_*"]
+
 [providers.claude]
 command = ["claude", "-p", "--permission-mode", "auto"]
 env_allow = ["ANTHROPIC_*", "CLAUDE_CODE_OAUTH_TOKEN"]   # secrets dont la CLI claude a besoin
@@ -157,51 +172,49 @@ env_allow = ["OPENAI_*", "CODEX_*"]
 [roles.analyst]
 kind = "doer"
 works_on = ["analysis"]
-provider = "claude"
+provider = "opencode-plan"
 contract = "contracts/analyst.md"
 timeout_minutes = 45
 
 [roles.pm]
 kind = "doer"
 works_on = ["prd"]
-provider = "claude"
+provider = "opencode-plan"
 contract = "contracts/pm.md"
 timeout_minutes = 45
 
 [roles.ux-designer]
 kind = "doer"
 works_on = ["ux"]
-provider = "claude"
+provider = "opencode-plan"
 contract = "contracts/ux-designer.md"
-skills = ["skills/ux-mockups", "skills/frontend-design"]
 timeout_minutes = 60
 
 [roles.architect]
 kind = "doer"
 works_on = ["architecture"]
-provider = "claude"
+provider = "opencode-plan"
 contract = "contracts/architect.md"
 timeout_minutes = 60
 
 [roles.planner]
 kind = "doer"
 works_on = ["plan"]
-provider = "claude"
+provider = "opencode-plan"
 contract = "contracts/planner.md"
 timeout_minutes = 60
 
 [roles.coder]
 kind = "doer"
 works_on = ["code"]
-provider = "claude"
+provider = "opencode-build"
 contract = "contracts/coder.md"
-skills = ["skills/frontend-design"]   # n'est lu que pour les tâches qui construisent une interface
 timeout_minutes = 90
 
 [roles.reviewer]
 kind = "reviewer"
 works_on = ["analysis", "prd", "ux", "architecture", "plan", "code"]
-provider = "claude"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
+provider = "opencode-plan"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
 contract = "contracts/reviewer.md"
 timeout_minutes = 45
 # Outils de revue lancés par le superviseur AVANT la revue, par type de tâche ; leur sortie est
@@ -213,9 +226,8 @@ timeout_minutes = 45
 [roles.security-auditor]       # posture d'attaquant ; ne relit que les tâches marquées sensibles par le plan
 kind = "reviewer"
 works_on = ["code"]
-provider = "claude"            # un autre provider donne un autre regard
+provider = "opencode-plan"            # un autre provider donne un autre regard
 contract = "contracts/security-auditor.md"
-skills = ["skills/security-audit"]
 timeout_minutes = 60
 
 # Audit de sécurité final : une fois tout mergé et les checks finaux au vert, le rôle `role` lance le
@@ -237,8 +249,8 @@ timeout_minutes = 240
 # inputs_env_allow = ["OPENROUTER_API_KEY"]
 # Contrôle du rapport par le superviseur ({out} : dossier du rapport, {config} : config figée du run).
 validate = [
-  "node {config}/skills/security-audit/validate-findings.cjs {out}/findings.json",
-  "node {config}/skills/security-audit/validate-coverage-ledger.cjs {out}/coverage-ledger.json",
+  "node /home/hermes/coding/resumeBuilder/.opencode/skills/security-audit/validate-findings.cjs {out}/findings.json",
+  "node /home/hermes/coding/resumeBuilder/.opencode/skills/security-audit/validate-coverage-ledger.cjs {out}/coverage-ledger.json",
 ]
 
 # Chaîne de revue par type de tâche (défaut : tous les reviewers du type, dans l'ordre). Le code n'est
