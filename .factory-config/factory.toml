@@ -131,25 +131,52 @@ required_markers = ["verification", "import-rules"]   # sections vérifiées par
 
 # Commandes des CLI d'agents. Le prompt est envoyé sur stdin, le répertoire courant
 # est le worktree de la tâche. Vérifiez les options selon votre version de CLI.
-# Agents : opencode (non interactif). --standalone : serveur privé par appel, dont le répertoire de
-# travail est le worktree de la tâche ; --auto : permissions approuvées sauf refus explicite (la
-# lecture de .env est refusée par opencode.json, à la racine du projet). Le prompt arrive sur stdin.
-# Identifiants : ceux d'opencode (abonnement Claude pour claude-agent, clé OpenRouter pour DeepSeek),
-# stockés par opencode et Claude Code, pas dans l'environnement.
-# Skills : opencode n'a pas d'option pour charger un dossier de skill ; ils sont commités dans
-# .opencode/skills/ et découverts automatiquement dans chaque worktree. Tous les rôles voient donc tous
-# les skills ; le modèle n'en charge un que si sa description correspond à la tâche. Répartition prévue
-# par la factory (software-factory 7f2d46d, règles de ciembor/agent-rules-books, MIT) :
-#   architect : clean-architecture, domain-driven-design-distilled, release-it, designing-data-intensive-applications
-#   coder     : frontend-design, a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it
-#   reviewer  : a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it, clean-architecture
-#   ux-designer : ux-mockups, frontend-design ; security-auditor : security-audit
-[providers.opencode-plan]      # phases amont, plan, revues, audit : Opus 5.5 via l'abonnement Claude (claude-agent)
-command = ["opencode", "run", "--standalone", "--auto", "-m", "claude-agent/opus"]
+# Agents : opencode (non interactif). --standalone : serveur privé par appel ; son répertoire de travail
+# vient de $PWD, que le superviseur fixe sur le worktree de la tâche. --auto : permissions approuvées
+# sauf refus explicite. Le prompt arrive sur stdin.
+# Modèles : Opus 5.5 via l'abonnement Claude (claude-agent) pour tout sauf le code ; DeepSeek V4.1 Flash
+# via OpenRouter pour le coder. Identifiants stockés par opencode / Claude Code, pas dans l'environnement.
+#
+# Skills par rôle : opencode n'a pas d'option équivalente à --plugin-dir (skills_flag). Les skills sont
+# commités dans .opencode/skills/ et chaque rôle a son agent opencode (--agent factory-<rôle>, défini
+# dans opencode.json) dont les permissions `skill` n'autorisent que les skills du rôle : les autres,
+# y compris les skills globaux de la machine, lui sont cachés. Répartition (celle de software-factory) :
+#   ux-designer : ux-mockups, frontend-design
+#   architect   : clean-architecture, domain-driven-design-distilled, release-it, designing-data-intensive-applications
+#   coder       : frontend-design, a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it
+#   reviewer    : a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it, clean-architecture
+#   security-auditor : security-audit ; analyst, pm, planner : aucun
+# opencode.json refuse aussi la lecture de .env et l'outil `question` (personne pour répondre).
+[providers.opencode-analyst]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-analyst", "-m", "claude-agent/opus"]
 env_allow = ["OPENCODE_*"]
 
-[providers.opencode-build]     # code : DeepSeek V4.1 Flash via OpenRouter
-command = ["opencode", "run", "--standalone", "--auto", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
+[providers.opencode-pm]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-pm", "-m", "claude-agent/opus"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-ux-designer]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-ux-designer", "-m", "claude-agent/opus"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-architect]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-architect", "-m", "claude-agent/opus"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-planner]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-planner", "-m", "claude-agent/opus"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-coder]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-coder", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-reviewer]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-reviewer", "-m", "claude-agent/opus"]
+env_allow = ["OPENCODE_*"]
+
+[providers.opencode-security-auditor]
+command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-security-auditor", "-m", "claude-agent/opus"]
 env_allow = ["OPENCODE_*"]
 
 [providers.claude]
@@ -179,49 +206,49 @@ env_allow = ["OPENAI_*", "CODEX_*"]
 [roles.analyst]
 kind = "doer"
 works_on = ["analysis"]
-provider = "opencode-plan"
+provider = "opencode-analyst"
 contract = "contracts/analyst.md"
 timeout_minutes = 45
 
 [roles.pm]
 kind = "doer"
 works_on = ["prd"]
-provider = "opencode-plan"
+provider = "opencode-pm"
 contract = "contracts/pm.md"
 timeout_minutes = 45
 
 [roles.ux-designer]
 kind = "doer"
 works_on = ["ux"]
-provider = "opencode-plan"
+provider = "opencode-ux-designer"
 contract = "contracts/ux-designer.md"
 timeout_minutes = 60
 
 [roles.architect]
 kind = "doer"
 works_on = ["architecture"]
-provider = "opencode-plan"
+provider = "opencode-architect"
 contract = "contracts/architect.md"
 timeout_minutes = 60
 
 [roles.planner]
 kind = "doer"
 works_on = ["plan"]
-provider = "opencode-plan"
+provider = "opencode-planner"
 contract = "contracts/planner.md"
 timeout_minutes = 60
 
 [roles.coder]
 kind = "doer"
 works_on = ["code"]
-provider = "opencode-build"
+provider = "opencode-coder"
 contract = "contracts/coder.md"
 timeout_minutes = 90
 
 [roles.reviewer]
 kind = "reviewer"
 works_on = ["analysis", "prd", "ux", "architecture", "plan", "code"]
-provider = "opencode-plan"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
+provider = "opencode-reviewer"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
 contract = "contracts/reviewer.md"
 timeout_minutes = 45
 # Outils de revue lancés par le superviseur AVANT la revue, par type de tâche ; leur sortie est
@@ -233,7 +260,7 @@ timeout_minutes = 45
 [roles.security-auditor]       # posture d'attaquant ; ne relit que les tâches marquées sensibles par le plan
 kind = "reviewer"
 works_on = ["code"]
-provider = "opencode-plan"            # un autre provider donne un autre regard
+provider = "opencode-security-auditor"            # un autre provider donne un autre regard
 contract = "contracts/security-auditor.md"
 timeout_minutes = 60
 
