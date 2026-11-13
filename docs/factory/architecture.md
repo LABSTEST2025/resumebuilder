@@ -968,9 +968,39 @@ empêche le code livré d'importer un test.
 | `domain-pure` (`forbidden`) | `resume_agent.domain` ↛ `langchain`, `langchain_core`, `langchain_openai`, `langgraph`, `copilotkit`, `fastapi`, `httpx`, `httpcore`, `crawl4ai`, `resume_agent.config` | « Le domaine (CV, cibles, couverture) est la règle métier partagée avec le front : pur et testable → recevez les valeurs en paramètre. » |
 | `chat-never-fetches` (`forbidden`) | `resume_agent.chat` ↛ `resume_agent.fetch`, `resume_agent.extraction`, `httpx`, `httpcore`, `crawl4ai` | « Le chat ne récupère jamais de page (hors périmètre, et surface SSRF) ni n'analyse d'offre → l'offre arrive déjà analysée dans l'état de l'agent. » |
 | `fetch-isolated` (`forbidden`) | `resume_agent.fetch` ↛ `resume_agent.llm`, `resume_agent.chat`, `resume_agent.extraction`, `langchain`, `langchain_core`, `langchain_openai` | « La récupération ne connaît ni le modèle ni le CV → elle renvoie un `FetchedPage` à `extraction.service`. » |
-| `llm-isolated` (`forbidden`) | `resume_agent.llm` ↛ `resume_agent.fetch`, `resume_agent.chat`, `resume_agent.extraction`, `httpx`, `crawl4ai` | « Le module modèle ne fait que fabriquer le modèle et les prompts → l'orchestration se fait dans `chat` ou `extraction`. » |
+| `llm-isolated` (`forbidden`) | `resume_agent.llm` ↛ `resume_agent.fetch`, `resume_agent.chat`, `resume_agent.extraction`, `httpx`, `httpcore`, `crawl4ai` | « Le module modèle ne fait que fabriquer le modèle et les prompts → l'orchestration se fait dans `chat` ou `extraction`. » |
 | `crawl4ai-confined` (`forbidden`, **`allow_indirect_imports = True`**) | `source_modules` = `resume_agent.{api,chat,extraction,llm,domain,config}` et `resume_agent.fetch.{ports,url_guard,safe_http,firecrawl_fetcher,select}` ; `forbidden_modules` = `crawl4ai`. Seul l'import **direct** est interdit : la chaîne voulue `api → fetch.select → fetch.crawl4ai_fetcher → crawl4ai` reste permise (sans cette option, import-linter/grimp — qui enregistre aussi les imports faits dans une fonction — la refuserait). `select` peut importer `crawl4ai_fetcher` en tête de module ou paresseusement (pour ne pas charger Crawl4AI quand Firecrawl est choisi) : les deux sont conformes | « Crawl4AI pilote un navigateur : seul `fetch.crawl4ai_fetcher` l'importe, derrière `BrowserEgressGuard` → importez `crawl4ai_fetcher` ou, mieux, appelez `select_fetcher()` qui fournit un `OfferFetcher`. » |
 | `env-only-in-config` (ruff `TID251`) | (non vérifiable par import-linter) appliqué par ruff : `flake8-tidy-imports` `banned-api` `os.environ`/`os.getenv` hors `resume_agent/config.py` et `main.py` (`[lint.flake8-tidy-imports.banned-api]` dans `agent/ruff.toml`, `per-file-ignores` pour ces deux fichiers) | « La configuration est lue une seule fois et validée → recevez une valeur de `Settings` en paramètre. » |
+
+**Portée et sémantique d'import-linter** (vérifiées dans le code source d'import-linter,
+`contracts/forbidden.py`) :
+- grimp enregistre **tous** les imports d'un module, y compris ceux faits dans une fonction : un
+  import paresseux ne contourne aucun contrat.
+- Les contrats `forbidden` et `layers` vérifient par défaut les **chaînes indirectes** internes ;
+  seul `crawl4ai-confined` porte `allow_indirect_imports = True` (son intention est « import direct »).
+  Les modules externes sont des nœuds terminaux (leurs propres imports ne sont pas analysés) : une
+  chaîne `llm → langchain_openai → httpx` n'existe donc pas pour l'outil.
+- Vérification des chaînes indirectes contre les dépendances que ce document prescrit :
+
+  | Contrat | Imports internes prescrits du module source | Chaîne indirecte possible ? |
+  |---|---|---|
+  | `domain-pure` | aucun (`pydantic`, stdlib) | non |
+  | `chat-never-fetches` | `domain`, `llm` (prompts, type du modèle), `config` | `chat → llm → …` : `llm` ne peut atteindre ni `fetch`/`extraction` ni `httpx`/`httpcore`/`crawl4ai` (`llm-isolated`, qui inclut `httpcore` pour cette raison) ; `config` et `domain` n'importent aucun module interne ⇒ non |
+  | `fetch-isolated` | `domain` (`AppError`), `config` (`Settings` dans `select`) | non (`config`/`domain` sans import interne) |
+  | `llm-isolated` | `domain`, `config` | non |
+  | `layers` | toutes les dépendances prescrites descendent (`api` → `chat`/`extraction` → `fetch`/`llm` → `domain`/`config`) ; `extraction → fetch.ports` et `extraction → llm` descendent ; aucun module bas n'importe un module haut | non |
+
+  Un coder qui ajoute une dépendance interne non listée ici doit vérifier qu'elle ne crée pas de
+  chaîne ; si elle en crée une, c'est que la dépendance viole la frontière (pas le contrat).
+- `root_package = resume_agent` : `agent/main.py` et `agent/tests/**` sont **hors** du graphe et ne
+  sont soumis à aucun contrat (les tests peuvent importer n'importe quel module).
+- import-linter lève une erreur si un **module source** d'un contrat `forbidden` ou une **couche**
+  de `layers` n'existe pas (les modules externes interdits absents sont, eux, ignorés). La tâche
+  squelette (§10.1) crée donc, vides (docstring seule), **tous** les modules nommés dans
+  `.importlinter` : `resume_agent/{config,domain,llm,fetch,extraction,chat,api}` et
+  `resume_agent/fetch/{ports,url_guard,safe_http,crawl4ai_fetcher,firecrawl_fetcher,select}.py`.
+- Côté TypeScript, les règles `forbidden` de dependency-cruiser sans `reachable` ne portent que sur
+  les imports **directs** ; aucune chaîne indirecte n'est donc en jeu.
 
 ---
 
@@ -1011,19 +1041,27 @@ empêche le code livré d'importer un test.
    `.jscpd.json`, `agent/ruff.toml`, `agent/mypy.ini`, `agent/.coveragerc`, `agent/.importlinter`) :
    manifestes et lockfiles, arborescence vide avec un test minimal par côté, `contracts/fixtures/`
    (CV complet, CV vide, offre de démonstration, `expectations.json`), `.env.example` complété,
-   `.gitignore`, `AGENTS.md`, README minimal ; `make check` vert. `make check-final` peut n'avoir
-   qu'un e2e « l'application démarre » à ce stade.
+   `.gitignore`, `AGENTS.md`, README minimal, **et tous les modules Python nommés dans
+   `.importlinter`, vides** (§8c) ; `make check` vert. `make check-final` peut n'avoir qu'un e2e
+   « l'application démarre » à ce stade.
 2. En parallèle, propriétaires uniques :
    - **T-DOMAIN** (propriétaire du contrat §4.1–4.2) ; **P-DOMAIN** (miroir, s'appuie sur les fixtures) ;
-   - **P-FETCH** (SSRF + Crawl4AI + Firecrawl, tâche sensible) ;
+   - **P-FETCH** (SSRF + Crawl4AI + Firecrawl, tâche sensible). Son « fait quand » **inclut** le
+     test d'intégration `agent/tests/integration/test_crawl4ai_guard.py` vert (`make py-integration`,
+     Chromium réel) : c'est lui qui lève R1. Si le hook ne permet pas `context.route`, la tâche
+     applique le repli R1 dans le même périmètre, sans renvoyer la question à une autre tâche ;
    - **P-LLM** (factory, prompts, faux modèle).
 3. **T-STATE** (après T-DOMAIN) ; **P-EXTRACT** + **P-API** (après P-FETCH, P-LLM) ;
    **P-CHAT** (après P-DOMAIN, P-LLM).
-4. **Dérisquage tôt** (brief risques 3 et 10) : tâche « bout en bout A2UI » = T-A2UI + T-ASSIST
-   minimal + route CopilotKit + P-CHAT avec faux modèle ⇒ e2e : la carte de proposition s'affiche
-   et Accepter modifie le store.
-5. T-UI, T-SHELL, T-EDITOR, T-DOC, T-PREVIEW + PDF (T-SERVER), T-OFFER — parallélisables une fois
-   T-STATE livré.
+4. **Dérisquage tôt** (brief risques 3 et 10, R2, R3) : tâche « bout en bout A2UI » = T-A2UI +
+   T-ASSIST minimal + route CopilotKit + P-CHAT avec faux modèle ⇒ e2e : la carte de proposition
+   s'affiche, Accepter modifie le store, une erreur de run (`RUN_ERROR`) s'affiche dans le panneau.
+   Elle dépend de T-STATE, P-CHAT et P-API.
+5. T-UI, T-SHELL, T-EDITOR, T-DOC, T-PREVIEW + PDF (T-SERVER), T-OFFER — parallélisables entre
+   elles, et planifiées **après** la tâche 4 (dépendance explicite dans le plan) : si le
+   dérisquage impose le repli R2/R3 (vue `chatView` personnalisée), la coquille et l'assistant le
+   savent avant d'être écrits. Seules T-UI et T-DOC, sans lien avec CopilotKit, peuvent démarrer
+   dès T-STATE livré si le plan veut du parallélisme supplémentaire.
 6. E2E complets (specs §8), README final.
 
 ---
