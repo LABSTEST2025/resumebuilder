@@ -1,0 +1,249 @@
+# Configuration de la software factory.
+# `factory init` copie ce fichier et les contrats dans .factory/ et les FIGE :
+# un run garde la même configuration même si celle-ci change ensuite.
+
+[factory]
+integration_branch = "factory/integration"
+core_contract = "contracts/CORE.md"
+max_attempts = 3            # tentatives d'un doer (et revues invalides) avant BLOCKED : circuit breaker
+lease_minutes = 120         # une tâche réclamée depuis plus longtemps est rendue (agent crashé)
+# Variables secrètes retirées de l'environnement des agents ET des checks (qui exécutent du code écrit
+# par les agents : un test pourrait afficher l'environnement). Chaque provider garde les siennes
+# (`env_allow`). Défaut : *_API_KEY, *_TOKEN, *_SECRET, *_PASSWORD, AWS_*, OPENROUTER_*, ANTHROPIC_*,
+# OPENAI_*… Les secrets du projet vont dans `<projet>/.env` (modèle : `.env.example`, créé par init) :
+# seul le superviseur le lit ; une variable déjà définie dans le shell l'emporte. `.env` est exclu de git,
+# toujours protégé, et la lecture en est refusée aux agents claude (`deny_read_args`). Garde-fou, pas
+# barrière : les agents tournent sous votre compte et peuvent lire vos fichiers ; préférez des clés
+# dédiées avec un plafond de dépense.
+# secret_env = ["*_API_KEY", "*_TOKEN", "*_SECRET", "*_PASSWORD", "AWS_*"]
+rate_limit_pause_minutes = 15   # quota/limite du fournisseur : tâche rendue sans perdre d'essai, puis pause
+# Checks mécaniques : les capteurs sont DÉFINIS DANS LE PROJET (ruff, eslint, pyright, tsc, pytest,
+# vitest, semgrep, dependency-cruiser, jscpd…, orchestrés par lefthook ou un Makefile) ; la factory
+# ne connaît que les commandes. Le superviseur commite avec --no-verify : les hooks git du projet ne
+# se déclenchent jamais tout seuls, d'où l'appel explicite (ex. `lefthook run pre-commit --all-files`).
+# L'agent reçoit la commande et doit la lancer lui-même avant de finir ; le superviseur la relance
+# ensuite et décide sur son seul code de retour.
+#
+# checks : chaque tâche code, avant revue. Obligatoire : `factory init` refuse un run sans checks,
+#   sauf `--no-checks`. Ex. "lefthook run pre-commit --all-files" ou "make check".
+# Une tâche du plan peut fournir ses propres `checks` qui remplacent ceux-ci (ex. squelette sans
+# test : sous Python >= 3.12, `unittest discover` sort en 5 quand aucun test ne tourne). Ce
+# remplacement est jugé par le reviewer du plan et signalé par `factory status` avant `proceed` ;
+# il vaut aussi pour la vérification d'intégration de cette tâche.
+checks = "make check"       # Makefile installé par la tâche de squelette (définie par l'architecture)
+# integration_checks : après chaque merge d'une tâche code, dans l'intégration (sous le verrou de
+#   merge). Échec -> merge annulé, tâche renvoyée à son coder : l'intégration reste toujours verte.
+#   Par défaut, la même commande que `checks` ; "" pour désactiver. Ex. "lefthook run pre-push".
+# integration_checks = "lefthook run pre-push"
+# final_checks : une fois tout mergé, avant que l'objectif soit déclaré terminé (e2e, critères
+#   d'acceptation, audit des dépendances). Échec -> une tâche code `final-N` est créée pour corriger,
+#   au plus max_attempts fois ; ensuite l'humain corrige et lance `factory recheck`. "" = aucun.
+final_checks = "make check-final"   # e2e + critères d'acceptation
+# Formatage appliqué par le superviseur avant le commit d'une tâche code (jamais un motif de rejet ;
+# un échec est laissé aux checks). Ex. "ruff format . && ruff check --fix-only ." ou "npx prettier -w ."
+format = ""
+# Configuration des checks : une tâche ne peut modifier ces fichiers que si le plan l'y autorise
+# (`allow_protected`, jugé par le reviewer du plan et affiché avant `proceed`). Motif sans '/' :
+# le nom de fichier à toute profondeur ; avec '/' : le chemin depuis la racine ('**' traverse les dossiers).
+# Ajoutez-y pyproject.toml / package.json si vos seuils (couverture, lint) y vivent.
+protected = [
+  "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".pre-commit-config.yaml", "Makefile",
+  ".github/**", ".gitlab-ci.yml",
+  ".dependency-cruiser.*", ".importlinter", ".semgrep.yml", ".semgrep/**", ".jscpd.json",
+  "pyrightconfig.json", "mypy.ini", ".coveragerc", "eslint.config.*", ".eslintrc*",
+  "vitest.config.*", "jest.config.*", "playwright.config.*",
+]
+# Suppressions ajoutées (noqa, type: ignore, eslint-disable, ts-ignore, nosemgrep, exclusions de
+# couverture, tests skip/only) : "review" = montrées au reviewer, qui exige une raison ; "reject" =
+# tâche renvoyée ; "off".
+suppressions = "review"
+post_worktree = ""          # préparation de chaque worktree neuf, ex. "uv sync" ou "npm ci"
+# Worktree d'une tâche supprimé dès son merge (place disque : node_modules, .venv…). Sa branche reste :
+# une phase renvoyée par `factory revise` retrouve un worktree neuf. true : les garder pour inspection.
+keep_merged_worktrees = false
+review_diff_limit = 60000   # taille max (caractères) du diff injecté dans le prompt du reviewer
+
+[transitions]
+# "manual" : après approbation du plan, un humain lance `factory proceed <plan-id>`
+#            (ou `factory revise <plan-id> --note "…"` pour le faire retoucher).
+# "auto"   : les tâches code sont créées dès que le plan est mergé.
+plan_to_code = "manual"
+
+# Phases amont (inspirées de BMAD), exécutées dans l'ordre de déclaration avant le plan.
+# Chaque phase est UNE tâche : un rôle doer écrit un document, le reviewer le juge, le superviseur
+# le merge dans l'intégration ; les phases suivantes, le plan et le code le reçoivent comme entrée.
+# Règle mécanique : une phase ne modifie que des fichiers sous docs_dir, et son document doit exister.
+# required_markers : sections obligatoires, repérées par `<!-- factory:<nom> -->` (indépendant de la langue).
+# gate : "manual" -> `factory proceed <phase>` (ou `factory revise <phase> --note "…"`) ;
+#        "auto"   -> l'étape suivante démarre dès le merge.
+# Un run peut n'en garder qu'une partie : `factory init --phases prd,architecture` (ou `--phases none`).
+[pipeline]
+docs_dir = "docs/factory"
+
+[phases.analysis]
+artifact = "docs/factory/brief.md"
+gate = "auto"               # les questions bloquantes passent par `blocked` -> `factory unblock --note`
+desc = """Analyse the goal spec and the existing repository, then write the product brief: problem, users, \
+current state of the code, constraints, assumptions and open questions."""
+done_when = """The brief restates the intent faithfully, describes what already exists, separates facts from \
+assumptions, and lists no open question that would change the scope (those must be reported as blocked)."""
+
+[phases.prd]
+artifact = "docs/factory/prd.md"
+gate = "manual"             # l'humain valide le QUOI
+desc = """Write the product requirements: numbered functional requirements (FR1, FR2…), non-functional \
+requirements (NFR1…), observable acceptance criteria and explicit out-of-scope items."""
+done_when = """Every requirement is testable and traceable to the goal spec or the brief; the goal's acceptance \
+criteria are all covered; nothing out of scope sneaks in."""
+
+[phases.ux]
+artifact = "docs/factory/ux.md"
+gate = "auto"
+desc = """Design the user experience of every interface the product exposes (GUI, CLI or API): journeys, \
+screens or commands, states (empty, loading, error), interactions, content and accessibility. \
+For a graphical interface, also produce static HTML mockups of every screen and state under \
+docs/factory/ux/mockups/ (skill ux-mockups)."""
+done_when = """Every user-facing FR has a journey and the screens or commands it needs, with all their states; \
+the spec is precise enough to implement and test without guessing. For a GUI, every screen of the \
+inventory has a self-contained mockup showing all its states with real content, consistent with the spec."""
+
+[phases.architecture]
+artifact = "docs/factory/architecture.md"
+gate = "manual"             # l'humain valide le COMMENT
+desc = """Define the technical architecture: components and responsibilities, data model, interfaces between \
+components, technology choices with rationale, source tree, testing strategy and conventions. Specify the \
+sensors behind the factory's check commands and the import rules between components."""
+done_when = """Every FR and NFR maps to a component; interfaces are explicit enough for parallel work; choices \
+fit the existing repository and constraints; risks and trade-offs are stated. The verification section says \
+exactly what each factory check command runs, with thresholds; every dependency boundary between components \
+is an import rule with its reason and the allowed path."""
+required_markers = ["verification", "import-rules"]   # sections vérifiées par le superviseur
+
+# Commandes des CLI d'agents. Le prompt est envoyé sur stdin, le répertoire courant
+# est le worktree de la tâche. Vérifiez les options selon votre version de CLI.
+[providers.claude]
+command = ["claude", "-p", "--permission-mode", "auto"]
+env_allow = ["ANTHROPIC_*", "CLAUDE_CODE_OAUTH_TOKEN"]   # secrets dont la CLI claude a besoin
+skills_flag = "--plugin-dir"   # option qui charge UN dossier de skill pour la session (répétée par skill)
+# Arguments ajoutés quand le projet a un .env, pour en interdire la lecture ({path} = son chemin absolu ;
+# `//` = chemin absolu dans les règles de permission de claude).
+deny_read_args = ["--disallowedTools", "Read(/{path})"]
+
+[providers.codex]
+command = ["codex", "exec", "--sandbox", "workspace-write", "-"]
+env_allow = ["OPENAI_*", "CODEX_*"]
+
+# kind     : "doer" (produit) ou "reviewer" (juge)
+# works_on : types de tâches traités (les phases déclarées, "plan", "code")
+# skills   : dossiers de skills (chacun avec un SKILL.md), relatifs à ce fichier. Optionnel.
+#            Contrairement au contrat (injecté à chaque appel), un skill n'est lu par l'agent que
+#            lorsqu'il en a besoin : y mettre le savoir-faire long (design system, framework, recettes).
+#            `factory init` les copie dans .factory/ (sans .git ni node_modules) : le run est figé.
+#            Exige un `skills_flag` sur le provider du rôle. Ex. : skills = ["skills/ui-design"]
+#
+# Installation des skills qui ont des dépendances, exécutée par `factory init` dans la copie figée
+# du skill (jamais par les agents, qui n'écrivent que dans leur worktree). Un échec arrête l'init.
+# [skills_setup]
+# "skills/mon-skill" = "npm ci"
+[roles.analyst]
+kind = "doer"
+works_on = ["analysis"]
+provider = "claude"
+contract = "contracts/analyst.md"
+timeout_minutes = 45
+
+[roles.pm]
+kind = "doer"
+works_on = ["prd"]
+provider = "claude"
+contract = "contracts/pm.md"
+timeout_minutes = 45
+
+[roles.ux-designer]
+kind = "doer"
+works_on = ["ux"]
+provider = "claude"
+contract = "contracts/ux-designer.md"
+skills = ["skills/ux-mockups", "skills/frontend-design"]
+timeout_minutes = 60
+
+[roles.architect]
+kind = "doer"
+works_on = ["architecture"]
+provider = "claude"
+contract = "contracts/architect.md"
+timeout_minutes = 60
+
+[roles.planner]
+kind = "doer"
+works_on = ["plan"]
+provider = "claude"
+contract = "contracts/planner.md"
+timeout_minutes = 60
+
+[roles.coder]
+kind = "doer"
+works_on = ["code"]
+provider = "claude"
+contract = "contracts/coder.md"
+skills = ["skills/frontend-design"]   # n'est lu que pour les tâches qui construisent une interface
+timeout_minutes = 90
+
+[roles.reviewer]
+kind = "reviewer"
+works_on = ["analysis", "prd", "ux", "architecture", "plan", "code"]
+provider = "claude"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
+contract = "contracts/reviewer.md"
+timeout_minutes = 45
+# Outils de revue lancés par le superviseur AVANT la revue, par type de tâche ; leur sortie est
+# montrée au reviewer, qui confirme ou écarte chaque remarque ({base} = branche d'intégration).
+# Ils ne reçoivent que les secrets listés dans inputs_env_allow. Ex. avec Open Code Review :
+# inputs = { code = ["ocr review --from {base} --to HEAD --format json --audience agent"] }
+# inputs_env_allow = ["OPENROUTER_API_KEY"]
+
+[roles.security-auditor]       # posture d'attaquant ; ne relit que les tâches marquées sensibles par le plan
+kind = "reviewer"
+works_on = ["code"]
+provider = "claude"            # un autre provider donne un autre regard
+contract = "contracts/security-auditor.md"
+skills = ["skills/security-audit"]
+timeout_minutes = 60
+
+# Audit de sécurité final : une fois tout mergé et les checks finaux au vert, le rôle `role` lance le
+# skill security-audit en mode « full audit » sur la branche d'intégration (lecture seule, sans exécuter
+# le code : pas de bac à sable). Le rapport est conservé dans .factory/audit/run-N/ ; ses résultats
+# rejoignent `factory findings`. L'humain les trie (followup / --dismiss), puis `factory proceed audit`.
+# `factory audit` relance un audit (après des corrections ou un échec).
+[security_audit]
+enabled = true
+role = "security-auditor"
+contract = "contracts/security-audit.md"
+profile = "quick"           # quick | standard | deep (voir le skill) ; standard et deep coûtent bien plus
+# budget = 30               # nombre maximal d'invocations d'agents de l'audit (défaut : plan du skill)
+timeout_minutes = 240
+# Outils lancés par le superviseur avant l'audit, sur l'arbre audité ; leur sortie est montrée à l'auditeur
+# comme pistes. Ils ne reçoivent que les secrets de inputs_env_allow. Ex. :
+# inputs = ["semgrep scan --config auto --json --quiet", "gitleaks dir . --report-format json --report-path /dev/stdout",
+#           "ocr scan --format json --audience agent"]
+# inputs_env_allow = ["OPENROUTER_API_KEY"]
+# Contrôle du rapport par le superviseur ({out} : dossier du rapport, {config} : config figée du run).
+validate = [
+  "node {config}/skills/security-audit/validate-findings.cjs {out}/findings.json",
+  "node {config}/skills/security-audit/validate-coverage-ledger.cjs {out}/coverage-ledger.json",
+]
+
+# Chaîne de revue par type de tâche (défaut : tous les reviewers du type, dans l'ordre). Le code n'est
+# relu que par `reviewer` ; le plan ajoute `security-auditor` aux tâches sensibles ("reviews").
+[reviews]
+code = ["reviewer"]
+
+# Nombre de superviseurs lancés par `factory up`, par rôle.
+[pool]
+analyst = 1
+pm = 1
+ux-designer = 1
+architect = 1
+planner = 1
+coder = 2
+reviewer = 1
+security-auditor = 1
