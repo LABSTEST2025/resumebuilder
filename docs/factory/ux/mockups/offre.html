@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>S2 — Onglet Offre — maquettes Atelier CV</title>
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<!--
+Écran S2 — Onglet Offre.
+Rôle : soumettre l'URL (ou le texte) d'une offre, afficher les points clés de l'offre active.
+FR : FR13–FR19, NFR5, NFR6, NFR9–NFR11.
+Parcours : J5, J6, J7, J8.
+États : empty, invalid-url, loading, error-fetch, paste, paste-loading, paste-too-long, error-model, result, result-partial, result-pasted, result-truncated.
+-->
+<header class="doc-head">
+<p><a href="index.html">Index des maquettes</a> | Spec : <a href="../../ux.md">docs/factory/ux.md</a> §4.2</p>
+<h1>S2 — Onglet Offre</h1>
+<p>Colonne unique de 720 px max dans l'espace de travail de 920 px de large (fenêtre 1280 × 720, assistant ouvert). Les états sans offre active sont montrés à la hauteur réelle (664 px) ; ceux qui affichent une offre active sont déroulés en entier (à l'écran, l'onglet défile verticalement). L'en-tête de l'application n'est pas répété.</p>
+</header>
+<section class="state" id="empty" aria-label="empty">
+<h2>empty — Aucune offre active</h2>
+<p class="state-desc">Premier usage de l'onglet Offre.</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--empty" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--empty"><h2 id="h-analyse--empty">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p>
+<div class="row"><div class="field"><label for="url--empty">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--empty" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--empty">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--empty" hidden></div></section><section class="panel" aria-labelledby="h-active--empty"><h2 id="h-active--empty">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div>
+<aside class="note" aria-label="Notes empty"><ol><li>Entrée dans le champ = « Analyser l'offre » (ux.md §4.2.1).</li><li>« Coller le texte de l'offre à la place » ouvre la zone de collage et y place le focus (J7.1).</li></ol></aside>
+</section>
+<section class="state" id="invalid-url" aria-label="invalid-url">
+<h2>invalid-url — Adresse mal formée (contrôle de l'interface)</h2>
+<p class="state-desc">Rien n'est envoyé au serveur ; le message est relié au champ.</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--invalid-url" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--invalid-url"><h2 id="h-analyse--invalid-url">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p>
+<div class="row"><div class="field"><label for="url--invalid-url">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--invalid-url" placeholder="https:// …" value="emploi.exemple.fr/offres/4821" aria-invalid="true" aria-describedby="url-err--invalid-url"><p class="msg-error" id="url-err--invalid-url">Saisissez une adresse complète commençant par http:// ou https://</p></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--invalid-url">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--invalid-url" hidden></div></section><section class="panel" aria-labelledby="h-active--invalid-url"><h2 id="h-active--invalid-url">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div>
+<aside class="note" aria-label="Notes invalid-url"><ol><li>Le message s'efface dès que la saisie redevient valide (J5.2).</li></ol></aside>
+</section>
+<section class="state" id="loading" aria-label="loading">
+<h2>loading — Analyse en cours (URL)</h2>
+<p class="state-desc">Bouton désactivé, champ en lecture seule ; l'offre active précédente reste visible dessous.</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--loading" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--loading"><h2 id="h-analyse--loading">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p>
+<div class="row"><div class="field"><label for="url--loading">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--loading" placeholder="https:// …" value="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" readonly></div><button class="btn btn--primary fixed" disabled aria-busy="true"><span class="spinner" aria-hidden="true"></span>Analyse en cours…</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--loading">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--loading" hidden></div><p class="loading-line" role="status"><span class="spinner" aria-hidden="true"></span>Récupération de la page et extraction des points clés. Cela peut prendre jusqu'à 30 secondes.</p></section><section class="panel" aria-labelledby="h-active--loading">
+<div class="offer-head"><h2 id="h-active--loading" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd>Lyon (hybride, 2 jours sur site)</dd><dt>Type de contrat</dt><dd>CDI</dd><dt>Source</dt><dd><a href="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" target="_blank" rel="noopener noreferrer" title="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" aria-label="Ouvrir l'offre d'origine sur emploi.exemple.fr (nouvel onglet)">emploi.exemple.fr <span aria-hidden="true">↗</span></a></dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><ul><li>Docker</li><li>Norme FHIR</li><li>Expérience dans la santé</li></ul></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><ul><li>API FastAPI de prise de rendez-vous chez Medilink (même domaine, même technologie)</li><li>Couverture de tests portée à 82 % : répond à « tests automatisés »</li><li>Projet Rendez-vous Santé : expérience du secteur de la santé</li></ul></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div>
+<aside class="note" aria-label="Notes loading"><ol><li>Pas de double soumission : les deux boutons d'analyse sont désactivés (FR13).</li><li>Indicateur circulaire remplacé par le seul texte si prefers-reduced-motion (ux.md §7.10).</li><li>Changer d'onglet ne coupe pas l'analyse (ux.md §5).</li></ol></aside>
+</section>
+<section class="state" id="error-fetch" aria-label="error-fetch">
+<h2>error-fetch — Échec de récupération + collage proposé</h2>
+<p class="state-desc">Exemple : http://169.254.169.254/latest/meta-data soumis sans l'option de test. La zone de collage est ouverte et focalisée ; l'URL reste dans son champ.</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--error-fetch" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--error-fetch"><h2 id="h-analyse--error-fetch">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Adresse non autorisée</strong></p><p>Cette adresse mène à un réseau local ou privé. Vous pouvez coller le texte de l'offre ci-dessous.</p></div></div>
+<div class="row"><div class="field"><label for="url--error-fetch">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--error-fetch" placeholder="https:// …" value="http://169.254.169.254/latest/meta-data"></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="true" aria-controls="paste-zone--error-fetch">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--error-fetch"><div class="field"><label for="paste--error-fetch">Texte de l'offre</label><textarea class="textarea textarea--tall is-focus" id="paste--error-fetch" aria-describedby="paste-count--error-fetch"></textarea>
+<p class="counter" id="paste-count--error-fetch">0 / 50 000 caractères</p></div><button class="btn btn--primary" disabled>Analyser le texte</button></div></section><section class="panel" aria-labelledby="h-active--error-fetch"><h2 id="h-active--error-fetch">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div><div class="frame frame--auto offer"><div class="offer__col"><h3>Autres causes (même emplacement, même comportement)</h3><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Adresse non autorisée</strong></p><p>Seules les adresses http:// et https:// sont acceptées. Vous pouvez coller le texte de l'offre ci-dessous.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Site injoignable</strong></p><p>Vérifiez l'adresse ou collez le texte de l'offre ci-dessous.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Délai dépassé</strong></p><p>La page n'a pas répondu en 20 secondes. Réessayez ou collez le texte de l'offre ci-dessous.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Page trop volumineuse</strong></p><p>La page dépasse la taille autorisée (5 Mo) ou redirige trop de fois. Collez le texte de l'offre ci-dessous.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Contenu introuvable</strong></p><p>La page est vide, demande une connexion ou bloque les robots. Collez le texte de l'offre ci-dessous.</p></div></div></div></div>
+<aside class="note" aria-label="Notes error-fetch"><ol><li>L'alerte a role="alert" ; le focus va dans « Texte de l'offre » (J6.1, ux.md §7.8).</li><li>Aucun détail technique : ni IP résolue, ni trace (FR16).</li><li>Si une offre était active, elle reste affichée sous le formulaire (J6.3).</li></ol></aside>
+</section>
+<section class="state" id="paste" aria-label="paste">
+<h2>paste — Collage direct du texte</h2>
+<p class="state-desc">Zone de collage ouverte, texte saisi, compteur.</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--paste" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--paste"><h2 id="h-analyse--paste">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p>
+<div class="row"><div class="field"><label for="url--paste">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--paste" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="true" aria-controls="paste-zone--paste">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--paste"><div class="field"><label for="paste--paste">Texte de l'offre</label><textarea class="textarea textarea--tall" id="paste--paste" aria-describedby="paste-count--paste">Lumen Santé recrute un·e Développeur·se full-stack React / Python (CDI, Lyon).
+
+Missions
+- Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</textarea>
+<p class="counter" id="paste-count--paste">12 480 / 50 000 caractères</p></div><button class="btn btn--primary">Analyser le texte</button></div></section><section class="panel" aria-labelledby="h-active--paste"><h2 id="h-active--paste">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div>
+<aside class="note" aria-label="Notes paste"><ol><li>Ctrl+Entrée dans la zone = « Analyser le texte » (ux.md §4.2.1).</li><li>Le compteur n'est annoncé qu'au franchissement de 45 000 et 50 000 caractères.</li></ol></aside>
+</section>
+<section class="state" id="paste-loading" aria-label="paste-loading">
+<h2>paste-loading — Analyse en cours (texte collé)</h2>
+<p class="state-desc">Même état de chargement que pour une URL, porté par le bouton « Analyser le texte ».</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--paste-loading" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--paste-loading"><h2 id="h-analyse--paste-loading">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p>
+<div class="row"><div class="field"><label for="url--paste-loading">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--paste-loading" placeholder="https:// …" value="" readonly></div><button class="btn btn--primary fixed" disabled>Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="true" aria-controls="paste-zone--paste-loading">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--paste-loading"><div class="field"><label for="paste--paste-loading">Texte de l'offre</label><textarea class="textarea textarea--tall" id="paste--paste-loading" aria-describedby="paste-count--paste-loading">Lumen Santé recrute un·e Développeur·se full-stack React / Python (CDI, Lyon).
+
+Missions
+- Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</textarea>
+<p class="counter" id="paste-count--paste-loading">12 480 / 50 000 caractères</p></div><button class="btn btn--primary" disabled aria-busy="true"><span class="spinner" aria-hidden="true"></span>Analyse en cours…</button></div><p class="loading-line" role="status"><span class="spinner" aria-hidden="true"></span>Récupération de la page et extraction des points clés. Cela peut prendre jusqu'à 30 secondes.</p></section><section class="panel" aria-labelledby="h-active--paste-loading"><h2 id="h-active--paste-loading">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div>
+
+</section>
+<section class="state" id="paste-too-long" aria-label="paste-too-long">
+<h2>paste-too-long — Texte collé trop long</h2>
+<p class="state-desc">Compteur et message en erreur ; le bouton reste désactivé.</p>
+<div class="frame frame--work"><div class="offer" role="tabpanel" id="panel-offre--paste-too-long" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--paste-too-long"><h2 id="h-analyse--paste-too-long">Analyser une offre</h2><p class="hint">Collez le lien d'une offre d'emploi. La page est récupérée par l'application, puis analysée.</p>
+<div class="row"><div class="field"><label for="url--paste-too-long">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--paste-too-long" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="true" aria-controls="paste-zone--paste-too-long">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--paste-too-long"><div class="field"><label for="paste--paste-too-long">Texte de l'offre</label><textarea class="textarea textarea--tall" id="paste--paste-too-long" aria-invalid="true" aria-describedby="paste-count--paste-too-long paste-err--paste-too-long">Lumen Santé recrute un·e Développeur·se full-stack React / Python (CDI, Lyon).
+
+Missions
+- Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</textarea>
+<p class="counter counter--error" id="paste-count--paste-too-long">52 310 / 50 000 caractères</p><p class="msg-error" id="paste-err--paste-too-long">Le texte dépasse 50 000 caractères (52 310). Raccourcissez-le avant l'analyse.</p></div><button class="btn btn--primary" disabled>Analyser le texte</button></div></section><section class="panel" aria-labelledby="h-active--paste-too-long"><h2 id="h-active--paste-too-long">Offre active</h2><p class="empty-offer">Aucune offre active. Collez le lien d'une offre d'emploi : ses points clés s'afficheront ici et l'assistant pourra comparer votre CV.</p></section></div></div></div>
+<aside class="note" aria-label="Notes paste-too-long"><ol><li>Limite NFR5 : 50 000 caractères pour un texte collé (refus) ; un contenu récupéré plus long est tronqué (voir result-truncated).</li></ol></aside>
+</section>
+<section class="state" id="error-model" aria-label="error-model">
+<h2>error-model — Échec du modèle : l'offre active ne change pas</h2>
+<p class="state-desc">Exemple : modèle injoignable pendant l'analyse d'une nouvelle URL. L'offre précédente est intacte dessous. Variantes à droite.</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--error-model" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--error-model"><h2 id="h-analyse--error-model">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>L'analyse a échoué</strong></p><p>Le modèle n'a pas répondu. L'offre active n'a pas changé. Réessayez dans un instant.</p></div></div>
+<div class="row"><div class="field"><label for="url--error-model">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--error-model" placeholder="https:// …" value="https://jobs.exemple.com/annonce/77"></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--error-model">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--error-model" hidden></div></section><section class="panel" aria-labelledby="h-active--error-model">
+<div class="offer-head"><h2 id="h-active--error-model" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd>Lyon (hybride, 2 jours sur site)</dd><dt>Type de contrat</dt><dd>CDI</dd><dt>Source</dt><dd><a href="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" target="_blank" rel="noopener noreferrer" title="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" aria-label="Ouvrir l'offre d'origine sur emploi.exemple.fr (nouvel onglet)">emploi.exemple.fr <span aria-hidden="true">↗</span></a></dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><ul><li>Docker</li><li>Norme FHIR</li><li>Expérience dans la santé</li></ul></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><ul><li>API FastAPI de prise de rendez-vous chez Medilink (même domaine, même technologie)</li><li>Couverture de tests portée à 82 % : répond à « tests automatisés »</li><li>Projet Rendez-vous Santé : expérience du secteur de la santé</li></ul></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div><div class="frame frame--auto offer"><div class="offer__col"><h3>Variantes</h3><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>L'analyse a échoué</strong></p><p>La réponse du modèle est inexploitable. L'offre active n'a pas changé. Réessayez.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Modèle non configuré</strong></p><p>Définissez OPENROUTER_API_KEY dans le fichier .env, puis relancez l'application.</p></div></div><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Assistant injoignable</strong></p><p>Vérifiez que l'application a été lancée avec npm run dev, puis réessayez.</p></div></div></div></div>
+<aside class="note" aria-label="Notes error-model"><ol><li>La zone de collage n'est pas ouverte pour une erreur de modèle : le contenu n'est pas en cause (J8).</li><li>Jamais de valeur de clé affichée (NFR3).</li></ol></aside>
+</section>
+<section class="state" id="result" aria-label="result">
+<h2>result — Offre active (depuis une URL)</h2>
+<p class="state-desc">Résultat complet. Le focus va sur le titre « Offre active » à la fin de l'analyse.</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--result" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--result"><h2 id="h-analyse--result">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p>
+<div class="row"><div class="field"><label for="url--result">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--result" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--result">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--result" hidden></div></section><section class="panel" aria-labelledby="h-active--result">
+<div class="offer-head"><h2 id="h-active--result" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd>Lyon (hybride, 2 jours sur site)</dd><dt>Type de contrat</dt><dd>CDI</dd><dt>Source</dt><dd><a href="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" target="_blank" rel="noopener noreferrer" title="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" aria-label="Ouvrir l'offre d'origine sur emploi.exemple.fr (nouvel onglet)">emploi.exemple.fr <span aria-hidden="true">↗</span></a></dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><ul><li>Docker</li><li>Norme FHIR</li><li>Expérience dans la santé</li></ul></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><ul><li>API FastAPI de prise de rendez-vous chez Medilink (même domaine, même technologie)</li><li>Couverture de tests portée à 82 % : répond à « tests automatisés »</li><li>Projet Rendez-vous Santé : expérience du secteur de la santé</li></ul></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div>
+<aside class="note" aria-label="Notes result"><ol><li>Lien source : nouvel onglet, rel="noopener noreferrer", domaine affiché, URL complète en title (FR18).</li><li>« Texte de l'offre analysé » est affiché comme texte brut, jamais interprété en HTML (ux.md §7.13).</li><li>L'onglet Offre de l'en-tête affiche la pastille « 1 offre » ; l'en-tête de l'assistant cite le poste.</li></ol></aside>
+</section>
+<section class="state" id="result-partial" aria-label="result-partial">
+<h2>result-partial — Offre active avec informations absentes</h2>
+<p class="state-desc">Champs absents : « Non précisé » ; liste vide : « Aucun élément identifié » ; CV vide : invitation à le compléter.</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--result-partial" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--result-partial"><h2 id="h-analyse--result-partial">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p>
+<div class="row"><div class="field"><label for="url--result-partial">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--result-partial" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--result-partial">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--result-partial" hidden></div></section><section class="panel" aria-labelledby="h-active--result-partial">
+<div class="offer-head"><h2 id="h-active--result-partial" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd class="unknown">Non précisé</dd><dt>Type de contrat</dt><dd class="unknown">Non précisé</dd><dt>Source</dt><dd><a href="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" target="_blank" rel="noopener noreferrer" title="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" aria-label="Ouvrir l'offre d'origine sur emploi.exemple.fr (nouvel onglet)">emploi.exemple.fr <span aria-hidden="true">↗</span></a></dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><p class="none">Aucun élément identifié</p></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><p class="none">Complétez votre CV pour obtenir des suggestions</p></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div>
+<aside class="note" aria-label="Notes result-partial"><ol><li>Aucune valeur inventée (FR17).</li></ol></aside>
+</section>
+<section class="state" id="result-pasted" aria-label="result-pasted">
+<h2>result-pasted — Offre active issue d'un texte collé</h2>
+<p class="state-desc">La source indique « Texte collé ».</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--result-pasted" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--result-pasted"><h2 id="h-analyse--result-pasted">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p>
+<div class="row"><div class="field"><label for="url--result-pasted">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--result-pasted" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--result-pasted">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--result-pasted" hidden></div></section><section class="panel" aria-labelledby="h-active--result-pasted">
+<div class="offer-head"><h2 id="h-active--result-pasted" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd>Lyon (hybride, 2 jours sur site)</dd><dt>Type de contrat</dt><dd>CDI</dd><dt>Source</dt><dd>Texte collé</dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><ul><li>Docker</li><li>Norme FHIR</li><li>Expérience dans la santé</li></ul></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><ul><li>API FastAPI de prise de rendez-vous chez Medilink (même domaine, même technologie)</li><li>Couverture de tests portée à 82 % : répond à « tests automatisés »</li><li>Projet Rendez-vous Santé : expérience du secteur de la santé</li></ul></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div>
+<aside class="note" aria-label="Notes result-pasted"><ol><li>Avec le faux modèle, mêmes points clés que par URL pour le même contenu (FR16).</li></ol></aside>
+</section>
+<section class="state" id="result-truncated" aria-label="result-truncated">
+<h2>result-truncated — Offre récupérée tronquée</h2>
+<p class="state-desc">Contenu récupéré de plus de 50 000 caractères.</p>
+<div class="frame frame--auto"><div class="offer" role="tabpanel" id="panel-offre--result-truncated" aria-label="Offre"><div class="offer__col"><section class="panel" aria-labelledby="h-analyse--result-truncated"><h2 id="h-analyse--result-truncated">Analyser une nouvelle offre</h2><p class="hint">Elle remplacera l'offre active.</p>
+<div class="row"><div class="field"><label for="url--result-truncated">Lien de l'offre</label><input class="input" type="url" inputmode="url" autocomplete="off" id="url--result-truncated" placeholder="https:// …" value=""></div><button class="btn btn--primary fixed">Analyser l'offre</button></div>
+<button class="btn btn--link" aria-expanded="false" aria-controls="paste-zone--result-truncated">Coller le texte de l'offre à la place</button>
+<div class="paste" id="paste-zone--result-truncated" hidden></div></section><section class="panel" aria-labelledby="h-active--result-truncated">
+<div class="offer-head"><h2 id="h-active--result-truncated" tabindex="-1">Offre active</h2><p class="hint">Analysée le 13/11/2026 à 09:42</p></div>
+<div class="alert alert--warn" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Offre tronquée</strong></p><p>Seuls les 50 000 premiers caractères ont été analysés.</p></div></div>
+<h3 class="offer-job">Développeur·se full-stack React / Python</h3>
+<dl class="facts"><dt>Entreprise</dt><dd>Lumen Santé</dd><dt>Lieu</dt><dd>Lyon (hybride, 2 jours sur site)</dd><dt>Type de contrat</dt><dd>CDI</dd><dt>Source</dt><dd><a href="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" target="_blank" rel="noopener noreferrer" title="https://emploi.exemple.fr/offres/4821-developpeur-full-stack" aria-label="Ouvrir l'offre d'origine sur emploi.exemple.fr (nouvel onglet)">emploi.exemple.fr <span aria-hidden="true">↗</span></a></dd></dl>
+<div class="kp-grid">
+<div class="kp"><h3>Missions</h3><ul><li>Développer les fonctionnalités de la plateforme de téléconsultation</li><li>Concevoir et maintenir des API FastAPI</li><li>Participer aux revues de code et à l'astreinte (une semaine sur six)</li></ul></div>
+<div class="kp"><h3>Compétences requises</h3><ul><li>React</li><li>TypeScript</li><li>Python</li><li>PostgreSQL</li><li>Kubernetes</li></ul></div>
+<div class="kp"><h3>Compétences appréciées</h3><ul><li>Docker</li><li>Norme FHIR</li><li>Expérience dans la santé</li></ul></div>
+<div class="kp"><h3>Mots-clés</h3><ul class="tags"><li><span class="tag tag--hl">téléconsultation</span></li><li><span class="tag tag--hl">FastAPI</span></li><li><span class="tag tag--hl">React</span></li><li><span class="tag tag--hl">santé</span></li><li><span class="tag tag--hl">API REST</span></li><li><span class="tag tag--hl">tests automatisés</span></li></ul></div>
+<div class="kp kp--full"><h3>Points du CV à mettre en avant</h3><ul><li>API FastAPI de prise de rendez-vous chez Medilink (même domaine, même technologie)</li><li>Couverture de tests portée à 82 % : répond à « tests automatisés »</li><li>Projet Rendez-vous Santé : expérience du secteur de la santé</li></ul></div>
+</div>
+<details class="raw"><summary>Texte de l'offre analysé</summary><pre># Développeur·se full-stack React / Python
+
+Lumen Santé, Lyon. CDI.
+
+## Missions
+- Développer les fonctionnalités de la plateforme de téléconsultation
+- Concevoir et maintenir des API FastAPI
+…</pre></details>
+</section></div></div></div>
+<aside class="note" aria-label="Notes result-truncated"><ol><li>Mention visible « Offre tronquée » (NFR5).</li></ol></aside>
+</section>
+</body>
+</html>

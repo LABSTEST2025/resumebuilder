@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>S3 — Panneau Assistant et cartes A2UI — maquettes Atelier CV</title>
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<!--
+Écran S3 — Panneau Assistant (chat + cartes A2UI C1 Correspondance et C2 Proposition).
+Rôle : discuter avec l'agent, voir la correspondance CV / offre, accepter ou refuser des modifications.
+FR : FR20–FR27, NFR3, NFR9–NFR11.
+Parcours : J9, J10, J11.
+États : welcome, responding, text, no-offer, match, proposal-pending, proposal-accepted, proposal-refused, proposal-stale, proposal-list, invalid-target, error.
+Repli : voir shell.html#collapsed.
+-->
+<header class="doc-head">
+<p><a href="index.html">Index des maquettes</a> | Spec : <a href="../../ux.md">docs/factory/ux.md</a> §4.3</p>
+<h1>S3 — Panneau Assistant et cartes A2UI</h1>
+<p>Panneau de 360 × 664 px ancré à droite (fenêtre 1280 × 720). Les cartes seules sont montrées dans un cadre de 360 px de large.</p>
+</header>
+<section class="state" id="welcome" aria-label="welcome">
+<h2>welcome — Fil vide (accueil)</h2>
+<p class="state-desc">Au lancement et après chaque rechargement (l'historique n'est pas persisté).</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-2--welcome" id="assistant-1--welcome">
+<div class="assistant__head"><h2 id="h-assist-2--welcome">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-1--welcome">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><div class="msg-bot"><p>Je lis votre CV et l'offre active. Je peux comparer les deux et proposer des reformulations ; rien n'est modifié sans votre accord.</p></div><div class="suggestions"><button class="btn btn--secondary btn--sm">Comparer mon CV à l'offre</button><button class="btn btn--secondary btn--sm">Proposer une accroche adaptée</button><button class="btn btn--secondary btn--sm">Améliorer une expérience</button></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-3--welcome">Votre message</label><textarea class="textarea" id="msg-3--welcome" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+<aside class="note" aria-label="Notes welcome"><ol><li>Cliquer une suggestion envoie son texte comme message (ux.md §4.3.2).</li><li>Les libellés par défaut du composant de chat sont remplacés par ces textes français (NFR11).</li></ol></aside>
+</section>
+<section class="state" id="responding" aria-label="responding">
+<h2>responding — L'assistant répond</h2>
+<p class="state-desc">Envoyer est désactivé ; la saisie reste possible.</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-5--responding" id="assistant-4--responding">
+<div class="assistant__head"><h2 id="h-assist-5--responding">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-4--responding">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Compare mon CV à l'offre, s'il te plaît.</p><p class="typing" role="status">L'assistant répond…</p></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-6--responding">Votre message</label><textarea class="textarea" id="msg-6--responding" placeholder="Demandez une comparaison ou une reformulation…">Puis propose une accroche</textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+
+</section>
+<section class="state" id="text" aria-label="text">
+<h2>text — Réponse texte</h2>
+<p class="state-desc">Réponse simple (Markdown basique rendu : paragraphes, listes, gras).</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-8--text" id="assistant-7--text">
+<div class="assistant__head"><h2 id="h-assist-8--text">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-7--text">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Qu'est-ce qui manque le plus à mon CV pour cette offre ?</p><div class="msg-bot"><p>Deux compétences requises n'apparaissent pas dans votre CV : <strong>PostgreSQL</strong> et <strong>Kubernetes</strong>.</p><p>Si vous avez utilisé PostgreSQL chez Medilink, ajoutez-le à la catégorie Outils ou à une puce d'expérience.</p></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-9--text">Votre message</label><textarea class="textarea" id="msg-9--text" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+
+</section>
+<section class="state" id="no-offer" aria-label="no-offer">
+<h2>no-offer — Comparaison demandée sans offre active</h2>
+<p class="state-desc">Réponse texte imposée, aucune carte.</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-11--no-offer" id="assistant-10--no-offer">
+<div class="assistant__head"><h2 id="h-assist-11--no-offer">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-10--no-offer">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV. Aucune offre active.</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Comparer mon CV à l'offre</p><div class="msg-bot"><p>Aucune offre active. Analysez une offre dans l'onglet Offre, puis redemandez la comparaison.</p></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-12--no-offer">Votre message</label><textarea class="textarea" id="msg-12--no-offer" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+<aside class="note" aria-label="Notes no-offer"><ol><li>Texte fixé par ux.md §6.4 (FR20).</li></ol></aside>
+</section>
+<section class="state" id="match" aria-label="match">
+<h2>match — Carte Correspondance (C1)</h2>
+<p class="state-desc">3 compétences requises sur 5 couvertes. Variante sans compétence requise à droite.</p>
+<div class="state-row"><div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-15--match" id="assistant-14--match">
+<div class="assistant__head"><h2 id="h-assist-15--match">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-14--match">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Comparer mon CV à l'offre</p><div class="msg-bot"><p>Voici la correspondance entre votre CV et l'offre de Lumen Santé.</p></div><article class="card" aria-labelledby="c1-h-13--match"><h3 id="c1-h-13--match">Correspondance avec l'offre</h3><p class="card__sub">Développeur·se full-stack React / Python, Lumen Santé</p><p class="card__score">3 / 5 compétences requises couvertes</p><div class="bar" aria-hidden="true"><div class="bar__fill bar__fill--60"></div></div><h4>Compétences requises</h4><ul class="cov"><li><span class="ico status--ok" aria-hidden="true">✓</span><span class="lbl">React</span><span class="ok">Couverte</span></li><li><span class="ico status--ok" aria-hidden="true">✓</span><span class="lbl">TypeScript</span><span class="ok">Couverte</span></li><li><span class="ico status--ok" aria-hidden="true">✓</span><span class="lbl">Python</span><span class="ok">Couverte</span></li><li><span class="ico" aria-hidden="true">○</span><span class="lbl">PostgreSQL</span><span class="miss">Manquante</span></li><li><span class="ico" aria-hidden="true">○</span><span class="lbl">Kubernetes</span><span class="miss">Manquante</span></li></ul><h4>Compétences appréciées</h4><ul class="cov"><li><span class="ico status--ok" aria-hidden="true">✓</span><span class="lbl">Docker</span><span class="ok">Couverte</span></li><li><span class="ico" aria-hidden="true">○</span><span class="lbl">Norme FHIR</span><span class="miss">Manquante</span></li><li><span class="ico" aria-hidden="true">○</span><span class="lbl">Expérience dans la santé</span><span class="miss">Manquante</span></li></ul>
+<p class="card__foot">Couverte : le terme apparaît dans votre CV. Calculée sur votre CV au moment de la demande.</p></article></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-16--match">Votre message</label><textarea class="textarea" id="msg-16--match" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div><div class="frame frame--card"><article class="card" aria-labelledby="c1-h-17--match"><h3 id="c1-h-17--match">Correspondance avec l'offre</h3><p class="card__sub">Développeur·se full-stack React / Python, Lumen Santé</p><p class="card__score">L'offre ne liste aucune compétence requise.</p><h4>Compétences appréciées</h4><ul class="cov"><li><span class="ico status--ok" aria-hidden="true">✓</span><span class="lbl">Docker</span><span class="ok">Couverte</span></li></ul>
+<p class="card__foot">Couverte : le terme apparaît dans votre CV. Calculée sur votre CV au moment de la demande.</p></article></div></div>
+<aside class="note" aria-label="Notes match"><ol><li>Statut toujours en texte (« Couverte » / « Manquante ») + icône décorative ; la barre est aria-hidden (ux.md §4.3.3).</li><li>Couverture calculée par l'application : libellé présent dans le CV, sans casse ni accents (FR21).</li><li>Instantané : la carte n'est pas recalculée si le CV change ensuite (ux.md §9).</li></ol></aside>
+</section>
+<section class="state" id="proposal-pending" aria-label="proposal-pending">
+<h2>proposal-pending — Carte Proposition en attente (C2)</h2>
+<p class="state-desc">Cible Résumé : Avant lu dans le CV, Après sur fond surligneur.</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-20--proposal-pending" id="assistant-19--proposal-pending">
+<div class="assistant__head"><h2 id="h-assist-20--proposal-pending">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-19--proposal-pending">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Propose une accroche adaptée à l'offre</p><div class="msg-bot"><p>Je propose de mettre en avant React, Python et votre expérience dans la santé.</p></div><article class="card" aria-labelledby="c2-h-18--proposal-pending"><h3 id="c2-h-18--proposal-pending">Proposition de modification</h3>
+<div class="card__target"><span>Résumé</span><span class="tag">En attente</span></div>
+<h4>Avant</h4><div class="before"><p>Développeuse web depuis 5 ans, j'aime construire des produits utiles et bien testés, du back-end à l'interface.</p></div>
+<h4>Après</h4><div class="after"><p>Développeuse full-stack (React, TypeScript, Python) depuis 5 ans, spécialisée dans les applications de santé : API FastAPI testées, interfaces accessibles et mises en production continues.</p></div>
+<div class="card__actions"><button class="btn btn--primary" aria-label="Accepter la proposition : Résumé">Accepter</button><button class="btn btn--secondary" aria-label="Refuser la proposition : Résumé">Refuser</button></div>
+</article></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-21--proposal-pending">Votre message</label><textarea class="textarea" id="msg-21--proposal-pending" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+<aside class="note" aria-label="Notes proposal-pending"><ol><li>Ordre de tabulation : Accepter puis Refuser. Au clic, les deux boutons se désactivent immédiatement (anti double-clic, FR23).</li><li>Si le contenu actuel du Résumé ≠ Avant au moment du clic : état « Périmée », rien n'est appliqué (FR23).</li></ol></aside>
+</section>
+<section class="state" id="proposal-accepted" aria-label="proposal-accepted">
+<h2>proposal-accepted — Proposition acceptée</h2>
+<p class="state-desc">Le CV est mis à jour (voir cv.html#after-accept).</p>
+<div class="frame frame--card"><article class="card" aria-labelledby="c2-h-22--proposal-accepted"><h3 id="c2-h-22--proposal-accepted">Proposition de modification</h3>
+<div class="card__target"><span>Résumé</span><span class="tag tag--ok">✓ Acceptée</span></div>
+<h4>Avant</h4><div class="before"><p>Développeuse web depuis 5 ans, j'aime construire des produits utiles et bien testés, du back-end à l'interface.</p></div>
+<h4>Après</h4><div class="after"><p>Développeuse full-stack (React, TypeScript, Python) depuis 5 ans, spécialisée dans les applications de santé : API FastAPI testées, interfaces accessibles et mises en production continues.</p></div>
+<div class="card__actions"><button class="btn btn--primary" disabled aria-label="Accepter la proposition : Résumé">Accepter</button><button class="btn btn--secondary" disabled aria-label="Refuser la proposition : Résumé">Refuser</button></div>
+<p class="card__state card__state--ok" role="status" tabindex="-1">Le CV a été mis à jour.</p></article></div>
+<aside class="note" aria-label="Notes proposal-accepted"><ol><li>Le focus passe sur le message d'état (tabindex=-1, role=status) (ux.md §4.3.4).</li></ol></aside>
+</section>
+<section class="state" id="proposal-refused" aria-label="proposal-refused">
+<h2>proposal-refused — Proposition refusée</h2>
+<p class="state-desc">Le CV reste strictement identique.</p>
+<div class="frame frame--card"><article class="card" aria-labelledby="c2-h-23--proposal-refused"><h3 id="c2-h-23--proposal-refused">Proposition de modification</h3>
+<div class="card__target"><span>Résumé</span><span class="tag">Refusée</span></div>
+<h4>Avant</h4><div class="before"><p>Développeuse web depuis 5 ans, j'aime construire des produits utiles et bien testés, du back-end à l'interface.</p></div>
+<h4>Après</h4><div class="after"><p>Développeuse full-stack (React, TypeScript, Python) depuis 5 ans, spécialisée dans les applications de santé : API FastAPI testées, interfaces accessibles et mises en production continues.</p></div>
+<div class="card__actions"><button class="btn btn--primary" disabled aria-label="Accepter la proposition : Résumé">Accepter</button><button class="btn btn--secondary" disabled aria-label="Refuser la proposition : Résumé">Refuser</button></div>
+<p class="card__state card__state--muted" role="status" tabindex="-1">Le CV n'a pas changé.</p></article></div>
+
+</section>
+<section class="state" id="proposal-stale" aria-label="proposal-stale">
+<h2>proposal-stale — Proposition périmée</h2>
+<p class="state-desc">Le Résumé a été édité à la main après l'affichage de la carte, puis l'utilisateur a cliqué Accepter.</p>
+<div class="frame frame--card"><article class="card" aria-labelledby="c2-h-24--proposal-stale"><h3 id="c2-h-24--proposal-stale">Proposition de modification</h3>
+<div class="card__target"><span>Résumé</span><span class="tag tag--warn">Périmée</span></div>
+<h4>Avant</h4><div class="before"><p>Développeuse web depuis 5 ans, j'aime construire des produits utiles et bien testés, du back-end à l'interface.</p></div>
+<h4>Après</h4><div class="after"><p>Développeuse full-stack (React, TypeScript, Python) depuis 5 ans, spécialisée dans les applications de santé : API FastAPI testées, interfaces accessibles et mises en production continues.</p></div>
+<div class="card__actions"><button class="btn btn--primary" disabled aria-label="Accepter la proposition : Résumé">Accepter</button><button class="btn btn--secondary" disabled aria-label="Refuser la proposition : Résumé">Refuser</button></div>
+<p class="card__state card__state--warn" role="status" tabindex="-1">Proposition périmée : le CV a changé depuis. Redemandez une proposition.</p></article></div>
+
+</section>
+<section class="state" id="proposal-list" aria-label="proposal-list">
+<h2>proposal-list — Proposition sur une liste (puces d'une expérience)</h2>
+<p class="state-desc">Avant / Après rendus en listes à puces ; cible nommée « Expérience : Poste — Entreprise ». Variante Après vide à droite.</p>
+<div class="state-row"><div class="frame frame--card"><article class="card" aria-labelledby="c2-h-25--proposal-list"><h3 id="c2-h-25--proposal-list">Proposition de modification</h3>
+<div class="card__target"><span>Expérience : Développeuse web — Agence Pixel Nord</span><span class="tag">En attente</span></div>
+<h4>Avant</h4><div class="before"><ul><li>Sites et back-offices pour 15 clients (Django, Vue.js).</li><li>Audit d'accessibilité RGAA de trois sites publics.</li></ul></div>
+<h4>Après</h4><div class="after"><ul><li>Développement de back-offices Python (Django) et d'interfaces Vue.js pour 15 clients.</li><li>Audit d'accessibilité RGAA de trois sites publics, corrections livrées en 6 semaines.</li><li>Mise en place de tests automatisés sur les projets clients.</li></ul></div>
+<div class="card__actions"><button class="btn btn--primary" aria-label="Accepter la proposition : Expérience : Développeuse web — Agence Pixel Nord">Accepter</button><button class="btn btn--secondary" aria-label="Refuser la proposition : Expérience : Développeuse web — Agence Pixel Nord">Refuser</button></div>
+</article></div><div class="frame frame--card"><article class="card" aria-labelledby="c2-h-26--proposal-list"><h3 id="c2-h-26--proposal-list">Proposition de modification</h3>
+<div class="card__target"><span>Compétences : Outils</span><span class="tag">En attente</span></div>
+<h4>Avant</h4><div class="before"><ul><li>React</li><li>FastAPI</li><li>Docker</li><li>PostgreSQL</li></ul></div>
+<h4>Après</h4><div class="after"><p class=vide>(vide)</p></div>
+<div class="card__actions"><button class="btn btn--primary" aria-label="Accepter la proposition : Compétences : Outils">Accepter</button><button class="btn btn--secondary" aria-label="Refuser la proposition : Compétences : Outils">Refuser</button></div>
+</article></div></div>
+<aside class="note" aria-label="Notes proposal-list"><ol><li>Une proposition qui vide la cible affiche « (vide) » en clair : l'utilisateur voit ce qu'il accepterait (J11).</li><li>Libellés de cible : Titre, Résumé, Expérience : Poste — Entreprise, Compétences : Catégorie, Projet : Nom (ux.md §4.3.4).</li></ol></aside>
+</section>
+<section class="state" id="invalid-target" aria-label="invalid-target">
+<h2>invalid-target — Cible non autorisée</h2>
+<p class="state-desc">Aucune carte ; réponse texte imposée.</p>
+<div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-28--invalid-target" id="assistant-27--invalid-target">
+<div class="assistant__head"><h2 id="h-assist-28--invalid-target">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-27--invalid-target">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Change mon email pour camille@nouveau.fr</p><div class="msg-bot"><p>Je ne peux pas proposer de modification pour cette partie du CV. Je peux modifier le titre, le résumé, les puces d'une expérience, les compétences d'une catégorie ou la description d'un projet.</p></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-29--invalid-target">Votre message</label><textarea class="textarea" id="msg-29--invalid-target" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div>
+<aside class="note" aria-label="Notes invalid-target"><ol><li>Texte fixé par ux.md §6.4 (FR22, FR27).</li></ol></aside>
+</section>
+<section class="state" id="error" aria-label="error">
+<h2>error — Erreur de l'assistant</h2>
+<p class="state-desc">Agent injoignable (gauche) ; clé manquante avec le vrai modèle (droite).</p>
+<div class="state-row"><div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-31--error" id="assistant-30--error">
+<div class="assistant__head"><h2 id="h-assist-31--error">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-30--error">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Comparer mon CV à l'offre</p><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Assistant injoignable</strong></p><p>Vérifiez que l'application a été lancée avec npm run dev, puis réessayez.</p><p><button class="btn btn--secondary btn--sm">Réessayer</button></p></div></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-32--error">Votre message</label><textarea class="textarea" id="msg-32--error" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div><div class="frame frame--panel"><aside class="assistant" aria-labelledby="h-assist-34--error" id="assistant-33--error">
+<div class="assistant__head"><h2 id="h-assist-34--error">Assistant</h2><button class="btn btn--secondary btn--sm" aria-expanded="true" aria-controls="assistant-33--error">Masquer l'assistant</button></div>
+<p class="assistant__ctx">Lit votre CV et l'offre : Développeur·se full-stack React / Python</p>
+<div class="log" role="log" aria-live="polite" aria-label="Fil de discussion"><p class="msg-user">Comparer mon CV à l'offre</p><div class="alert" role="alert"><span class="alert__icon" aria-hidden="true">!</span><div class="alert__body"><p><strong>Modèle non configuré</strong></p><p>Définissez OPENROUTER_API_KEY dans le fichier .env, puis relancez l'application.</p><p><button class="btn btn--secondary btn--sm">Réessayer</button></p></div></div></div>
+<div class="composer"><div class="composer__main"><label class="sr-only" for="msg-35--error">Votre message</label><textarea class="textarea" id="msg-35--error" placeholder="Demandez une comparaison ou une reformulation…"></textarea><p class="hint">Entrée pour envoyer, Maj+Entrée pour aller à la ligne.</p></div><button class="btn btn--primary" disabled>Envoyer</button></div>
+</aside></div></div>
+<aside class="note" aria-label="Notes error"><ol><li>« Réessayer » renvoie le dernier message de l'utilisateur (ux.md §6.3).</li><li>Aucune valeur de clé n'est jamais affichée (NFR3).</li></ol></aside>
+</section>
+</body>
+</html>
