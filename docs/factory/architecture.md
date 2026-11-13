@@ -139,8 +139,8 @@ d'écrire du code Next (un `AGENTS.md` racine le rappelle).
 | **T-ASSIST** | `src/features/assistant/` | Panneau assistant : `CopilotChat` avec libellés français, suggestions, message d'accueil, ligne de contexte, erreurs (`role="alert"` + Réessayer) ; **synchronisation sens unique** store → `agent.setState` | lire le CV depuis `agent.state` ; appliquer une proposition (c'est `ProposalCard`) |
 | **T-A2UI** | `src/a2ui/` | `definitions.ts` (props Zod des composants), `catalog.tsx` (`createCatalog`), composants de carte (`MatchCard`… `ProposalCard`), `catalog-id.ts` | importer `features/*` ; envoyer quoi que ce soit à l'agent (pas de `dispatch` d'action A2UI) |
 | **T-SHELL** | `src/features/shell/` | Coquille S0 : en-tête, onglets ARIA, lien d'évitement, indicateur d'enregistrement, bannières `corrupt` / `save-error`, assistant ancré/tiroir, disposition responsive | contenir de la logique métier |
-| **T-SERVER** | `src/server/` (`import "server-only"`) | `env.ts` (seul lecteur de `process.env` côté Next), `agent-client.ts` (appel HTTP de l'agent pour l'analyse), `pdf/render-cv-pdf.ts` (HTML + Chromium) | être importé par du code client ; lire une clé d'API |
-| **T-APP** | `src/app/` | Glue Next : `layout.tsx` (`lang="fr"`, titre « Atelier CV », police), `page.tsx`, `providers.tsx` (`<CopilotKit>` + `<AppStoreProvider>`), routes `api/copilotkit/[[...slug]]`, `api/offer/analyze`, `api/cv/pdf` (validation Zod + délégation à `src/server`) | contenir de la logique au-delà de la validation et de la délégation (non couverte par les tests unitaires, cf. §8) |
+| **T-SERVER** | `src/server/` (`import "server-only"`) | `env.ts` (seul lecteur de `process.env` côté Next), `http/json-route.ts` (**toute** la logique des routes JSON : contrôle 415, limite 413, validation Zod, réponses d'erreur — §4.4), `agent-client.ts` (appel HTTP de l'agent pour l'analyse), `pdf/render-cv-pdf.ts` (HTML + Chromium) | être importé par du code client ; lire une clé d'API |
+| **T-APP** | `src/app/` | Glue Next : `layout.tsx` (`lang="fr"`, titre « Atelier CV », police), `page.tsx`, `providers.tsx` (`<CopilotKit>` + `<AppStoreProvider>`), routes `api/copilotkit/[[...slug]]`, `api/offer/analyze`, `api/cv/pdf` : chaque `route.ts` fait **un seul appel** à `handleJsonPost(...)` de `src/server/http/json-route.ts` | contenir une condition, une validation ou un code d'erreur : ce code est exclu de la couverture (§8b), donc toute logique va dans `src/server`, couvert |
 
 ### 3.2 Agent (Python, `agent/`)
 
@@ -149,14 +149,14 @@ Paquet `resume_agent` (import `from resume_agent.x import …`, exécuté depuis
 
 | Id | Chemin | Responsabilité | Ne doit pas |
 |---|---|---|---|
-| **P-CONFIG** | `resume_agent/config.py` | `Settings` (Pydantic, immuable) lu **une fois** depuis l'environnement (`.env` racine chargé par `main.py`) : `llm_mode`, `openrouter_api_key: SecretStr \| None`, `openrouter_model`, `openrouter_base_url`, `firecrawl_api_key: SecretStr \| None`, `offer_fetch_allow_localhost`, `agent_port` ; messages de démarrage UX §4.4 (jamais de valeur de clé) | être lu ailleurs que par `api.app` / `main.py` (les autres reçoivent des valeurs) |
+| **P-CONFIG** | `resume_agent/config.py` | `Settings` (Pydantic, immuable) lu **une fois** depuis l'environnement (`.env` racine chargé par `main.py`) : `llm_mode`, `openrouter_api_key: SecretStr \| None`, `openrouter_model`, `openrouter_base_url`, `firecrawl_api_key: SecretStr \| None`, `offer_fetch_allow_localhost`, `agent_port` ; `startup_messages(settings) -> list[str]` (UX §4.4, jamais de valeur de clé) ; `apply_privacy_defaults(environ: MutableMapping[str, str]) -> None` (§7.5) | être lu ailleurs que par `api.app` / `main.py` (les autres reçoivent des valeurs) ; importer un autre sous-paquet de `resume_agent` (couche indépendante de `domain`, §8c) |
 | **P-DOMAIN** | `resume_agent/domain/` | Modèles Pydantic `Cv`, `ActiveOffer`, `KeyPoints` (miroir exact de T-DOMAIN, alias camelCase) ; `matching.py` (normalisation casse/accents, couverture FR21) ; `targets.py` (cibles FR22 : `parse_target`, `read_target`, `target_label`, `split_lines`) ; `errors.py` (`ErrorCode`, `AppError`) | importer langchain, httpx, fastapi, crawl4ai, copilotkit ou un autre sous-paquet |
 | **P-LLM** | `resume_agent/llm/` | `factory.py` : `build_chat_model(settings)` → `ChatOpenAI` (OpenRouter), `FakeChatModel` ou `UnconfiguredChatModel` ; `fake.py` (règles déterministes §7.6) ; `prompts.py` (prompts système, délimitation de l'offre non fiable FR26) ; `errors.py` : traduction des exceptions fournisseur en `AppError(code)` sans message d'origine | récupérer des pages ; connaître FastAPI |
 | **P-FETCH** | `resume_agent/fetch/` | `ports.py` (`OfferFetcher`, `FetchedPage`) ; `url_guard.py` (règles FR15) ; `safe_http.py` (`SafeHttpClient`, `GuardedNetworkBackend`) ; `crawl4ai_fetcher.py` ; `firecrawl_fetcher.py` ; `select.py` (`select_fetcher(settings)` FR14) | appeler le modèle ; connaître le CV ; être importé par `chat` |
 | **P-EXTRACT** | `resume_agent/extraction/` | `analyze_offer(request, fetcher, model) -> ActiveOffer` : récupération ou texte collé, bornes NFR5, prompt d'extraction, parsing/validation, calcul de `cvWasEmpty` | modifier le CV ; parler HTTP entrant |
 | **P-CHAT** | `resume_agent/chat/` | `state.py` (`AgentState`), `tools.py` (`show_cv_offer_match`, `propose_cv_change`), `cards.py` (construction des surfaces A2UI à partir des schémas JSON), `a2ui_schemas/*.json`, `graph.py` (`build_graph(model)` : `create_agent` + middlewares + prompt dynamique) | posséder un outil qui retourne une mise à jour (`Command(update=…)`) de `cv` ou `offer` ; importer `fetch` |
 | **P-API** | `resume_agent/api/` | `app.py` : `create_app(settings, *, model=None, fetcher=None) -> FastAPI` (injection pour les tests) ; endpoints AG-UI `/`, `POST /offer/analyze`, `GET /health` ; contrôle `Content-Type: application/json` | contenir de la logique métier |
-| **P-MAIN** | `agent/main.py` | Désactive la télémétrie (`os.environ.setdefault`), charge `.env`, construit `Settings`, journalise les messages de démarrage, lance uvicorn sur `127.0.0.1:AGENT_PORT` | autre chose |
+| **P-MAIN** | `agent/main.py` | Script de lancement **sans branche** (exclu de la couverture) : appelle `config.apply_privacy_defaults(os.environ)` **avant** tout autre import de `resume_agent`/bibliothèque, charge `.env`, construit `Settings`, journalise `config.startup_messages(settings)`, lance uvicorn sur `127.0.0.1:AGENT_PORT` | contenir une condition ou une valeur par défaut : la logique (télémétrie, messages) est dans `config.py`, couvert |
 
 ### 3.3 Outillage et partagé
 
@@ -383,7 +383,30 @@ Règles :
 Toutes les routes `POST` exigent `Content-Type: application/json` (sinon **415**) — une page
 tierce ne peut donc pas les déclencher sans pré-vol CORS, que Next refuse. Corps limité (413 au-delà).
 
-**`POST /api/offer/analyze`** (T-APP → T-SERVER `analyzeOffer`)
+Ces contrôles relèvent de la sécurité : ils vivent dans `src/server/http/json-route.ts`, **couvert
+et testé unitairement** (avec de vrais objets `Request` : 415, 413 annoncé par `Content-Length` et
+413 constaté en lisant le flux, JSON illisible ⇒ 400, Zod en échec ⇒ 400 `invalid_request`,
+exception du gestionnaire ⇒ 500 avec le code fourni, succès). Les `route.ts` ne contiennent qu'un
+appel, ce qui justifie leur exclusion de la couverture (§8b) :
+```ts
+// src/server/http/json-route.ts
+export type ErrorBody = { error: { code: string } };
+export function errorResponse(code: string, status: number): Response;   // Response.json({ error: { code } }, { status })
+export async function readJsonBody<T>(req: Request, schema: z.ZodType<T>, maxBytes: number):
+  Promise<{ ok: true; data: T } | { ok: false; response: Response }>;
+export function handleJsonPost<T>(opts: {
+  schema: z.ZodType<T>; maxBytes: number; failureCode: string;           // code renvoyé (500) sur exception inattendue
+  handle: (data: T) => Promise<Response>;
+}): (req: Request) => Promise<Response>;
+// src/app/api/offer/analyze/route.ts — exemple complet attendu
+export const POST = handleJsonPost({ schema: AnalyzeRequestSchema, maxBytes: 1_500_000,
+  failureCode: "agent_unreachable", handle: analyzeOfferResponse });      // analyzeOfferResponse ∈ src/server/agent-client.ts
+// src/server/env.ts
+export function parseEnv(source: Record<string, string | undefined>): ServerEnv;  // pur, testé avec des objets
+export function getEnv(): ServerEnv;  // = parseEnv(process.env), mémoïsé ; seul accès à process.env (ESLint)
+```
+
+**`POST /api/offer/analyze`** (T-APP → T-SERVER `analyzeOfferResponse(req: AnalyzeRequest): Promise<Response>`)
 ```ts
 // requête (≤ 1,5 Mo)
 type AnalyzeRequest = { source: { kind: "url"; url: string } | { kind: "text"; text: string }; cv: Cv };
@@ -612,8 +635,9 @@ Migration : aucune donnée existante (projet vierge). Version de schéma `1`.
 │   ├── components/ui/
 │   ├── features/ shell/  cv-editor/  cv-document/  cv-preview/  offer/  assistant/
 │   ├── a2ui/    catalog-id.ts definitions.ts catalog.tsx cards/{MatchCard,CoverageList,CoverageRow,ProposalCard}.tsx
-│   └── server/  env.ts agent-client.ts pdf/{render-cv-pdf,fonts,print-css}.ts
+│   └── server/  env.ts agent-client.ts http/json-route.ts pdf/{render-cv-pdf,fonts,print-css}.ts
 ├── tests/readme.test.ts           # FR30 (Vitest)
+├── tests/stubs/server-only.ts     # module vide : alias Vitest de "server-only" (§8b)
 ├── e2e/  *.spec.ts  fixtures/{serve.mjs, offers/offre-lumen.html, offers/offre-malveillante.html, offers/redirect-*.html}
 └── agent/
     ├── pyproject.toml uv.lock .python-version   # 3.12
@@ -733,9 +757,10 @@ statique ; e2e « canari » (§8).
 Désactivée d'office, sans action de l'exploitant :
 - scripts npm : `dev:ui` = `NEXT_TELEMETRY_DISABLED=1 COPILOTKIT_TELEMETRY_DISABLED=true next dev -H 127.0.0.1 -p 3000`
   (idem `start`, `build`) ;
-- `agent/main.py` : `os.environ.setdefault` de `COPILOTKIT_TELEMETRY_DISABLED=true`,
-  `CRAWL4AI_NO_CLOUD_NOTICE=1`, `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false`,
-  `ANONYMIZED_TELEMETRY=false` **avant** les imports concernés ;
+- `config.apply_privacy_defaults(environ)` (appelé par `agent/main.py` sur `os.environ`) :
+  `setdefault` de `COPILOTKIT_TELEMETRY_DISABLED=true`, `CRAWL4AI_NO_CLOUD_NOTICE=1`,
+  `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false`, `ANONYMIZED_TELEMETRY=false` **avant**
+  les imports concernés (testé unitairement sur un `dict`) ;
 - `<CopilotKit … showDevConsole={false} enableInspector={false}>` ;
 - vérifié en e2e : aucune requête du navigateur hors de l'origine de l'application.
 
@@ -879,14 +904,14 @@ e2e:
 |---|---|---|---|
 | Lint TS | ESLint 9, `eslint-config-next` 16.4.6 (`core-web-vitals`, `typescript`, jsx-a11y inclus) | `eslint.config.mjs` | `--max-warnings=0` ; règles ajoutées : `react/no-danger: error` ; `no-restricted-properties` sur `process.env` hors `src/server/env.ts`, `*.config.*`, `e2e/**`, `scripts/**` ; `no-restricted-syntax` sur toute chaîne `NEXT_PUBLIC_` ; `@typescript-eslint/no-explicit-any: error` ; `agent/**`, `.next/**`, `coverage/**` ignorés |
 | Types TS | `tsc --noEmit` | `tsconfig.json` (repris de la référence : `strict: true`, `paths @/*`, `exclude: ["node_modules","agent"]`) + `noUncheckedIndexedAccess: true` | 0 erreur |
-| Tests + couverture TS | Vitest + `@vitest/coverage-v8`, jsdom | `vitest.config.ts` : `include: ["src/**/*.test.{ts,tsx}","tests/**/*.test.ts"]`, `coverage.include: ["src/**/*.{ts,tsx}"]`, `coverage.exclude: ["src/app/**","**/*.test.*","**/*.d.ts"]` | **lignes ≥ 80 %** (`coverage.thresholds.lines = 80`) ; tout test en échec ⇒ échec |
-| Lint + format Python | ruff | `agent/ruff.toml` : `line-length = 100`, `target-version = "py312"`, `select = ["E","F","W","I","B","UP","S","SIM","RUF","ASYNC"]`, `per-file-ignores = { "tests/**" = ["S101"] }` | 0 écart (`format --check`, `check`) ; `S` = motifs de sécurité (bandit) |
+| Tests + couverture TS | Vitest + `@vitest/coverage-v8`, jsdom | `vitest.config.ts` : `include: ["src/**/*.test.{ts,tsx}","tests/**/*.test.ts"]`, `coverage.include: ["src/**/*.{ts,tsx}"]`, `coverage.exclude: ["src/app/**","**/*.test.*","**/*.d.ts"]`, `resolve.alias: { "server-only": "./tests/stubs/server-only.ts" }` (le paquet `server-only` lève une exception hors condition `react-server` : sans alias, aucun test de `src/server` ne peut s'exécuter), `globals: false` (les tests importent `describe`/`it`/`expect` depuis `vitest`) | **lignes ≥ 80 %** (`coverage.thresholds.lines = 80`) ; tout test en échec ⇒ échec. Exclusion de `src/app/**` : uniquement de la glue Next (layout, page, providers, `route.ts` à un seul appel, §3.1/§4.4) ; la logique de sécurité des routes (415, 413, Zod) est dans `src/server/http/json-route.ts`, **inclus** dans la couverture. Le respect de « un seul appel » est vérifié en revue et par l'e2e (`offer.spec.ts`, `pdf.spec.ts`) |
+| Lint + format Python | ruff | `agent/ruff.toml` : `line-length = 100`, `target-version = "py312"`, `select = ["E","F","W","I","B","UP","S","SIM","RUF","ASYNC"]`, `per-file-ignores = { "tests/**" = ["S101","S105","S106"], "main.py" = ["E402","TID251"], "resume_agent/config.py" = ["TID251"] }` (tests : `assert` et fausses clés littérales, l'environnement se modifie par `monkeypatch.setenv` ; `main.py` : imports placés après `apply_privacy_defaults`, voulu, §7.5 ; `TID251` = règle `env-only-in-config`, §8c) | 0 écart (`format --check`, `check`) ; `S` = motifs de sécurité (bandit) |
 | Types Python | mypy | `agent/mypy.ini` : `strict = True`, `files = resume_agent, main.py`, `plugins = pydantic.mypy` ; `[mypy-crawl4ai.*]`, `[mypy-copilotkit.*]`, `[mypy-ag_ui_langgraph.*]` : `ignore_missing_imports = True` | 0 erreur |
-| Tests + couverture Python | pytest, pytest-asyncio (`asyncio_mode = auto`), pytest-cov | `[tool.pytest.ini_options]` dans `agent/pyproject.toml` (`pythonpath = ["."]`, `markers = ["integration: navigateur réel"]`) ; `agent/.coveragerc` : `source = resume_agent`, `omit = */tests/*` | **lignes ≥ 80 %** (`--cov-fail-under=80`) |
+| Tests + couverture Python | pytest, pytest-asyncio (`asyncio_mode = auto`), pytest-cov | `[tool.pytest.ini_options]` dans `agent/pyproject.toml` (`pythonpath = ["."]`, `markers = ["integration: navigateur réel"]`) ; `agent/.coveragerc` : `source = resume_agent`, `omit = */tests/*` | **lignes ≥ 80 %** (`--cov-fail-under=80`). `main.py` est hors de `resume_agent` donc hors mesure : il ne contient aucune branche (§3.2 P-MAIN), la télémétrie et les messages de démarrage sont dans `config.py`, mesuré |
 | Règles d'imports TS | dependency-cruiser | `.dependency-cruiser.cjs` (§8c) | 0 violation de sévérité `error` ; `no-circular` |
 | Règles d'imports Python | import-linter (`lint-imports`) | `agent/.importlinter` (§8c) | tous les contrats « KEPT » |
 | Duplication | jscpd (devDependency) | `.jscpd.json` : `path: ["src","agent/resume_agent"]`, `ignore: ["**/*.test.*","**/tests/**","**/a2ui_schemas/**"]`, `minTokens: 60`, `threshold: 3`, `reporters: ["console"]` | duplication **≤ 3 %** |
-| Secrets statiques | `scripts/check-no-secrets.mjs` (Node, sans dépendance) | — | échec si : un fichier suivi par git (`git ls-files`) s'appelle `.env` ou `.env.*` hors `.env.example` ; une chaîne `NEXT_PUBLIC_` apparaît dans `src/` ; `process.env.OPENROUTER` ou `process.env.FIRECRAWL` apparaît dans `src/` (le **nom** `OPENROUTER_API_KEY` reste permis dans les textes, cf. message UX « Modèle non configuré ») ; une valeur ressemblant à une clé (`sk-or-v1-[A-Za-z0-9]{20,}`, `fc-[A-Za-z0-9]{20,}`) apparaît dans un fichier suivi |
+| Secrets statiques | `scripts/check-no-secrets.mjs` (Node, sans dépendance) | — | échec si : un fichier suivi par git (`git ls-files`) s'appelle `.env` ou `.env.*` hors `.env.example` ; une chaîne `NEXT_PUBLIC_` apparaît dans `src/` ; `process.env.OPENROUTER` ou `process.env.FIRECRAWL` apparaît dans `src/` (le **nom** `OPENROUTER_API_KEY` reste permis dans les textes, cf. message UX « Modèle non configuré ») ; une valeur ressemblant à une clé (`sk-or-v1-[A-Za-z0-9]{20,}`, `fc-[A-Za-z0-9]{20,}`) apparaît dans un fichier suivi. Les fausses clés des tests et le canari e2e n'ont **pas** ces formes (`test-openrouter-key`, `e2e-canary-<hex>` posé dans `playwright.config.ts`) |
 
 ### `final_checks` = `make check-final` (lent)
 
@@ -911,6 +936,16 @@ d'en-tête dans import-linter) le texte de la colonne « Message » : raison **e
 
 ### TypeScript — `.dependency-cruiser.cjs` (`forbidden`, sévérité `error`)
 
+**Fichiers de test.** Ces règles délimitent le **code livré** (ce qui finit dans le bundle
+navigateur ou le serveur). Les tests colocalisés (`src/**/*.test.ts(x)`, §6) importent légitimement
+`vitest`, Testing Library, `node:fs`/`node:path`, les fixtures `contracts/fixtures/*.json` et des
+modules d'autres couches (fournisseur du store pour rendre une carte, par exemple). Chaque règle
+ci-dessous **sauf `no-circular`** porte donc `from: { path: <De>, pathNot: "\\.test\\.(ts|tsx)$" }`.
+Concrètement, `src/domain/contracts.test.ts` importe `vitest` et lit les fixtures (par `import`
+JSON — `resolveJsonModule: true`, présent dans le `tsconfig` de Next — ou par `node:fs`) sans
+violer `domain-is-pure` ni `client-no-node-builtins`. En sens inverse, `no-test-imports-in-src`
+empêche le code livré d'importer un test.
+
 | Nom | De | Vers (interdit) | Message (raison → chemin autorisé) |
 |---|---|---|---|
 | `no-circular` | tout | cycle | « Les cycles empêchent de tester et de faire évoluer un module isolément → extraire la partie commune dans `src/domain` ou `src/components/ui`. » |
@@ -934,8 +969,8 @@ d'en-tête dans import-linter) le texte de la colonne « Message » : raison **e
 | `chat-never-fetches` (`forbidden`) | `resume_agent.chat` ↛ `resume_agent.fetch`, `resume_agent.extraction`, `httpx`, `httpcore`, `crawl4ai` | « Le chat ne récupère jamais de page (hors périmètre, et surface SSRF) ni n'analyse d'offre → l'offre arrive déjà analysée dans l'état de l'agent. » |
 | `fetch-isolated` (`forbidden`) | `resume_agent.fetch` ↛ `resume_agent.llm`, `resume_agent.chat`, `resume_agent.extraction`, `langchain`, `langchain_core`, `langchain_openai` | « La récupération ne connaît ni le modèle ni le CV → elle renvoie un `FetchedPage` à `extraction.service`. » |
 | `llm-isolated` (`forbidden`) | `resume_agent.llm` ↛ `resume_agent.fetch`, `resume_agent.chat`, `resume_agent.extraction`, `httpx`, `crawl4ai` | « Le module modèle ne fait que fabriquer le modèle et les prompts → l'orchestration se fait dans `chat` ou `extraction`. » |
-| `crawl4ai-confined` (`forbidden`) | tous les modules sauf `resume_agent.fetch.crawl4ai_fetcher` ↛ `crawl4ai` (contrat `forbidden` sur `resume_agent.{api,chat,extraction,llm,domain,config}` et `resume_agent.fetch.{ports,url_guard,safe_http,firecrawl_fetcher,select}` : `select` instancie le fetcher par import paresseux de `resume_agent.fetch.crawl4ai_fetcher`, pas de `crawl4ai`) | « Crawl4AI pilote un navigateur : il doit passer par `BrowserEgressGuard` → utilisez `select_fetcher()` qui fournit un `OfferFetcher`. » |
-| `env-only-in-config` | (non vérifiable par import-linter) appliqué par ruff : `flake8-tidy-imports` `banned-api` `os.environ`/`os.getenv` hors `resume_agent/config.py` et `main.py` (`[lint.flake8-tidy-imports.banned-api]` dans `agent/ruff.toml`, `per-file-ignores` pour ces deux fichiers) | « La configuration est lue une seule fois et validée → recevez une valeur de `Settings` en paramètre. » |
+| `crawl4ai-confined` (`forbidden`, **`allow_indirect_imports = True`**) | `source_modules` = `resume_agent.{api,chat,extraction,llm,domain,config}` et `resume_agent.fetch.{ports,url_guard,safe_http,firecrawl_fetcher,select}` ; `forbidden_modules` = `crawl4ai`. Seul l'import **direct** est interdit : la chaîne voulue `api → fetch.select → fetch.crawl4ai_fetcher → crawl4ai` reste permise (sans cette option, import-linter/grimp — qui enregistre aussi les imports faits dans une fonction — la refuserait). `select` peut importer `crawl4ai_fetcher` en tête de module ou paresseusement (pour ne pas charger Crawl4AI quand Firecrawl est choisi) : les deux sont conformes | « Crawl4AI pilote un navigateur : seul `fetch.crawl4ai_fetcher` l'importe, derrière `BrowserEgressGuard` → importez `crawl4ai_fetcher` ou, mieux, appelez `select_fetcher()` qui fournit un `OfferFetcher`. » |
+| `env-only-in-config` (ruff `TID251`) | (non vérifiable par import-linter) appliqué par ruff : `flake8-tidy-imports` `banned-api` `os.environ`/`os.getenv` hors `resume_agent/config.py` et `main.py` (`[lint.flake8-tidy-imports.banned-api]` dans `agent/ruff.toml`, `per-file-ignores` pour ces deux fichiers) | « La configuration est lue une seule fois et validée → recevez une valeur de `Settings` en paramètre. » |
 
 ---
 
