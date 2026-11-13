@@ -1,0 +1,109 @@
+{
+  "personal": {
+    "fullName": "Camille Martin",
+    "title": "Développeuse full-stack",
+    "email": "camille.martin@example.com",
+    "phone": "+33 6 12 34 56 78",
+    "city": "Lyon",
+    "links": [
+      {
+        "id": "3f2b6c1e-8a4d-4f7b-9c2e-1a5d8b3f6c70",
+        "label": "LinkedIn",
+        "url": "https://www.linkedin.com/in/camille-martin"
+      },
+      {
+        "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "label": "GitHub",
+        "url": "https://github.com/camille-martin"
+      }
+    ]
+  },
+  "summary": "Développeuse full-stack avec huit ans d'expérience sur des produits de santé. J'aime concevoir des interfaces React sobres et des API Python robustes, avec des tests automatisés du premier jour.",
+  "experiences": [
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "position": "Développeuse full-stack",
+      "company": "Lumen Santé",
+      "location": "Lyon",
+      "start": {
+        "month": "03",
+        "year": "2021"
+      },
+      "end": {
+        "month": "",
+        "year": ""
+      },
+      "current": true,
+      "description": "Développement de la plateforme de téléconsultation en React et TypeScript.\nConception et maintenance des API FastAPI.\nMise en place de la conteneurisation Docker et des pipelines d'intégration continue."
+    },
+    {
+      "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+      "position": "Développeuse back-end",
+      "company": "Atelier Numérique",
+      "location": "Grenoble",
+      "start": {
+        "month": "09",
+        "year": "2017"
+      },
+      "end": {
+        "month": "02",
+        "year": "2021"
+      },
+      "current": false,
+      "description": "Développement de services Python pour la gestion documentaire.\nÉcriture des tests unitaires et d'intégration avec pytest.\nRevue de code et accompagnement des développeurs juniors."
+    }
+  ],
+  "educations": [
+    {
+      "id": "c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f",
+      "degree": "Diplôme d'ingénieur informatique",
+      "school": "INSA Lyon",
+      "start": {
+        "month": "09",
+        "year": "2012"
+      },
+      "end": {
+        "month": "06",
+        "year": "2017"
+      },
+      "honors": "Mention bien"
+    }
+  ],
+  "skillCategories": [
+    {
+      "id": "d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70",
+      "name": "Langages",
+      "skills": "TypeScript\nPython\nSQL"
+    },
+    {
+      "id": "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7081",
+      "name": "Front-end",
+      "skills": "React\nNext.js\nTailwind CSS"
+    },
+    {
+      "id": "f6a7b8c9-d0e1-4f2a-9b3c-4d5e6f708192",
+      "name": "Outils",
+      "skills": "Docker\nGit\nPlaywright"
+    }
+  ],
+  "languages": [
+    {
+      "id": "a7b8c9d0-e1f2-4a3b-8c4d-5e6f708192a3",
+      "language": "Français",
+      "level": "native"
+    },
+    {
+      "id": "b8c9d0e1-f2a3-4b4c-9d5e-6f708192a3b4",
+      "language": "Anglais",
+      "level": "C1"
+    }
+  ],
+  "projects": [
+    {
+      "id": "c9d0e1f2-a3b4-4c5d-8e6f-708192a3b4c5",
+      "name": "Atelier CV",
+      "url": "https://github.com/camille-martin/atelier-cv",
+      "description": "Application locale d'assistance à la rédaction de CV (Next.js, Python)."
+    }
+  ]
+}

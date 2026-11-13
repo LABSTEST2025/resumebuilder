@@ -1,0 +1,52 @@
+{
+  "name": "atelier-cv",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n ui,agent -c blue,green --kill-others \"npm:dev:ui\" \"npm:dev:agent\"",
+    "dev:ui": "NEXT_TELEMETRY_DISABLED=1 COPILOTKIT_TELEMETRY_DISABLED=true next dev -H 127.0.0.1 -p 3000",
+    "dev:agent": "cd agent && uv run --frozen python main.py",
+    "build": "NEXT_TELEMETRY_DISABLED=1 COPILOTKIT_TELEMETRY_DISABLED=true next build",
+    "start": "NEXT_TELEMETRY_DISABLED=1 COPILOTKIT_TELEMETRY_DISABLED=true next start -H 127.0.0.1 -p 3000",
+    "lint": "eslint . --max-warnings=0",
+    "postinstall": "npm run install:agent && npx playwright install chromium",
+    "install:agent": "cd agent && uv sync --frozen && uv run --frozen python -m playwright install chromium"
+  },
+  "dependencies": {
+    "@ag-ui/client": "^1.0.2",
+    "@copilotkit/a2ui-renderer": "^1.87.1",
+    "@copilotkit/react-core": "^1.87.1",
+    "@copilotkit/runtime": "^1.87.1",
+    "@fontsource/source-serif-4": "^5.3.1",
+    "hono": "^4.13.18",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "1.65.0",
+    "@tailwindcss/postcss": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.10",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^3",
+    "concurrently": "^10.0.7",
+    "dependency-cruiser": "^18.7.2",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "jscpd": "^5.4.3",
+    "jsdom": "^26",
+    "pdfjs-dist": "^5.7.284",
+    "playwright-core": "1.65.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}

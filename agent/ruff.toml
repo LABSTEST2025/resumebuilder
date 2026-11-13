@@ -1,0 +1,10 @@
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC", "TID251"]
+per-file-ignores = { "tests/**" = ["S101", "S105", "S106"], "main.py" = ["E402", "TID251"], "resume_agent/config.py" = ["TID251"] }
+
+[lint.flake8-tidy-imports.banned-api]
+"os.environ".msg = "La configuration est lue une seule fois et validée → recevez une valeur de `Settings` en paramètre."
+"os.getenv".msg = "La configuration est lue une seule fois et validée → recevez une valeur de `Settings` en paramètre."

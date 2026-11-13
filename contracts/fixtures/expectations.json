@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "offerDemo": {
+    "jobTitle": "Développeur·se full-stack React / Python",
+    "company": "Lumen Santé",
+    "location": "Lyon (hybride, 2 jours sur site)",
+    "contractType": "CDI",
+    "missions": [
+      "Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation",
+      "Concevoir et maintenir des API FastAPI",
+      "Contribuer à l'amélioration continue de la qualité et des tests automatisés"
+    ],
+    "requiredSkills": ["React", "TypeScript", "Python", "PostgreSQL", "Kubernetes"],
+    "preferredSkills": ["Docker", "Norme FHIR", "Expérience dans le secteur de la santé"],
+    "keywords": ["full-stack", "santé", "API", "téléconsultation"]
+  },
+  "coverage": {
+    "requiredCovered": ["React", "TypeScript", "Python"],
+    "requiredMissing": ["PostgreSQL", "Kubernetes"],
+    "preferredCovered": ["Docker"],
+    "preferredMissing": ["Norme FHIR", "Expérience dans le secteur de la santé"]
+  }
+}
