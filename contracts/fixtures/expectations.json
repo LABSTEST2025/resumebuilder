@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "catalogId": "copilotkit://atelier-cv-catalog",
   "offerDemo": {
     "jobTitle": "Développeur·se full-stack React / Python",
     "company": "Lumen Santé",
@@ -12,12 +13,164 @@
     ],
     "requiredSkills": ["React", "TypeScript", "Python", "PostgreSQL", "Kubernetes"],
     "preferredSkills": ["Docker", "Norme FHIR", "Expérience dans le secteur de la santé"],
-    "keywords": ["full-stack", "santé", "API", "téléconsultation"]
+    "keywords": ["full-stack", "santé", "API", "téléconsultation"],
+    "cvHighlights": ["React", "TypeScript", "Python"]
   },
-  "coverage": {
-    "requiredCovered": ["React", "TypeScript", "Python"],
-    "requiredMissing": ["PostgreSQL", "Kubernetes"],
-    "preferredCovered": ["Docker"],
-    "preferredMissing": ["Norme FHIR", "Expérience dans le secteur de la santé"]
-  }
+  "targetReads": {
+    "cvFixture": "cv-full.json",
+    "cases": [
+      {
+        "target": "title",
+        "expected": {
+          "value": "Développeuse full-stack",
+          "kind": "text",
+          "label": "Titre"
+        }
+      },
+      {
+        "target": "summary",
+        "expected": {
+          "value": "Développeuse full-stack avec huit ans d'expérience sur des produits de santé. J'aime concevoir des interfaces React sobres et des API Python robustes, avec des tests automatisés du premier jour.",
+          "kind": "text",
+          "label": "Résumé"
+        }
+      },
+      {
+        "target": "experience:a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "expected": {
+          "value": "Développement de la plateforme de téléconsultation en React et TypeScript.\nConception et maintenance des API FastAPI.\nMise en place de la conteneurisation Docker et des pipelines d'intégration continue.",
+          "kind": "list",
+          "label": "Expérience : Développeuse full-stack — Lumen Santé"
+        }
+      },
+      {
+        "target": "skills:d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70",
+        "expected": {
+          "value": "TypeScript\nPython\nSQL",
+          "kind": "list",
+          "label": "Compétences : Langages"
+        }
+      },
+      {
+        "target": "project:c9d0e1f2-a3b4-4c5d-8e6f-708192a3b4c5",
+        "expected": {
+          "value": "Application locale d'assistance à la rédaction de CV (Next.js, Python).",
+          "kind": "text",
+          "label": "Projet : Atelier CV"
+        }
+      },
+      {
+        "target": "email",
+        "expected": null
+      },
+      {
+        "target": "phone",
+        "expected": null
+      },
+      {
+        "target": "city",
+        "expected": null
+      },
+      {
+        "target": "links:3f2b6c1e-8a4d-4f7b-9c2e-1a5d8b3f6c70",
+        "expected": null
+      },
+      {
+        "target": "start",
+        "expected": null
+      },
+      {
+        "target": "end",
+        "expected": null
+      },
+      {
+        "target": "experience:a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d:start",
+        "expected": null
+      },
+      {
+        "target": "experience:00000000-0000-4000-8000-000000000000",
+        "expected": null
+      },
+      {
+        "target": "skills:00000000-0000-4000-8000-000000000000",
+        "expected": null
+      },
+      {
+        "target": "project:00000000-0000-4000-8000-000000000000",
+        "expected": null
+      },
+      {
+        "target": "unknown",
+        "expected": null
+      }
+    ]
+  },
+  "splitLines": [
+    {
+      "text": "",
+      "lines": []
+    },
+    {
+      "text": "   \n\t\n",
+      "lines": []
+    },
+    {
+      "text": "React\nTypeScript\nPython",
+      "lines": ["React", "TypeScript", "Python"]
+    },
+    {
+      "text": "- React\n• TypeScript\n* Python",
+      "lines": ["React", "TypeScript", "Python"]
+    },
+    {
+      "text": "  -  React  \n\n*TypeScript\n- - Python",
+      "lines": ["React", "*TypeScript", "- Python"]
+    },
+    {
+      "text": "React\r\nPython\rSQL",
+      "lines": ["React", "Python", "SQL"]
+    },
+    {
+      "text": "- \n• \n* ",
+      "lines": []
+    }
+  ],
+  "coverage": [
+    {
+      "cvFixture": "cv-full.json",
+      "keyPoints": "offerDemo",
+      "required": [
+        { "label": "React", "status": "covered" },
+        { "label": "TypeScript", "status": "covered" },
+        { "label": "Python", "status": "covered" },
+        { "label": "PostgreSQL", "status": "missing" },
+        { "label": "Kubernetes", "status": "missing" }
+      ],
+      "preferred": [
+        { "label": "Docker", "status": "covered" },
+        { "label": "Norme FHIR", "status": "missing" },
+        { "label": "Expérience dans le secteur de la santé", "status": "missing" }
+      ],
+      "coveredCount": 3,
+      "requiredCount": 5
+    },
+    {
+      "cvFixture": "cv-empty.json",
+      "keyPoints": "offerDemo",
+      "required": [
+        { "label": "React", "status": "missing" },
+        { "label": "TypeScript", "status": "missing" },
+        { "label": "Python", "status": "missing" },
+        { "label": "PostgreSQL", "status": "missing" },
+        { "label": "Kubernetes", "status": "missing" }
+      ],
+      "preferred": [
+        { "label": "Docker", "status": "missing" },
+        { "label": "Norme FHIR", "status": "missing" },
+        { "label": "Expérience dans le secteur de la santé", "status": "missing" }
+      ],
+      "coveredCount": 0,
+      "requiredCount": 5
+    }
+  ]
 }

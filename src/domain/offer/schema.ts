@@ -1,0 +1,60 @@
+import { z } from "../../../zod";
+
+/** Maximum length of the offer content kept in the active offer (NFR5). */
+export const MAX_OFFER_CONTENT_LENGTH = 50_000;
+
+export const KeyPoints = z.object({
+  jobTitle: z.string().nullable(),
+  company: z.string().nullable(),
+  location: z.string().nullable(),
+  contractType: z.string().nullable(),
+  missions: z.array(z.string()),
+  requiredSkills: z.array(z.string()),
+  preferredSkills: z.array(z.string()),
+  keywords: z.array(z.string()),
+  cvHighlights: z.array(z.string()),
+});
+
+export type KeyPoints = z.infer<typeof KeyPoints>;
+
+export const OfferSource = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("url"), url: z.string().url() }),
+  z.object({ kind: z.literal("text") }),
+]);
+
+export type OfferSource = z.infer<typeof OfferSource>;
+
+export const ActiveOffer = z.object({
+  id: z.string(),
+  source: OfferSource,
+  /** ISO 8601 UTC timestamp, set by the agent. */
+  analyzedAt: z.string(),
+  content: z.string().max(MAX_OFFER_CONTENT_LENGTH),
+  truncated: z.boolean(),
+  cvWasEmpty: z.boolean(),
+  keyPoints: KeyPoints,
+});
+
+export type ActiveOffer = z.infer<typeof ActiveOffer>;
+
+/**
+ * Stable error codes shared by the agent, Next and the browser (architecture
+ * §4.4). The French display strings live in `messages.ts`.
+ */
+export const OFFER_ERROR_CODES = [
+  "invalid_request",
+  "url_scheme_not_allowed",
+  "url_host_not_allowed",
+  "fetch_unreachable",
+  "fetch_timeout",
+  "fetch_too_large",
+  "fetch_empty",
+  "text_empty",
+  "text_too_long",
+  "model_not_configured",
+  "model_unreachable",
+  "model_invalid_response",
+  "agent_unreachable",
+] as const;
+
+export type OfferErrorCode = (typeof OFFER_ERROR_CODES)[number];
