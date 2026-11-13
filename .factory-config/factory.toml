@@ -134,14 +134,15 @@ required_markers = ["verification", "import-rules"]   # sections vérifiées par
 # Agents : opencode (non interactif). --standalone : serveur privé par appel, dont le répertoire de
 # travail est le worktree de la tâche ; --auto : permissions approuvées sauf refus explicite (la
 # lecture de .env est refusée par opencode.json, à la racine du projet). Le prompt arrive sur stdin.
-# Identifiants OpenRouter : ceux d'opencode (stockés par opencode, pas dans l'environnement).
+# Identifiants : ceux d'opencode (abonnement Claude pour claude-agent, clé OpenRouter pour DeepSeek),
+# stockés par opencode et Claude Code, pas dans l'environnement.
 # Skills : opencode n'a pas d'option pour charger un dossier de skill ; ils sont commités dans
 # .opencode/skills/ et découverts automatiquement dans chaque worktree.
-[providers.opencode-plan]      # phases amont, plan, revues, audit : Opus 5.5
-command = ["opencode", "run", "--standalone", "--auto", "-m", "openrouter/anthropic/claude-opus-5.5"]
+[providers.opencode-plan]      # phases amont, plan, revues, audit : Opus 5.5 via l'abonnement Claude (claude-agent)
+command = ["opencode", "run", "--standalone", "--auto", "-m", "claude-agent/opus"]
 env_allow = ["OPENCODE_*"]
 
-[providers.opencode-build]     # code : DeepSeek V4.1 Flash
+[providers.opencode-build]     # code : DeepSeek V4.1 Flash via OpenRouter
 command = ["opencode", "run", "--standalone", "--auto", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
 env_allow = ["OPENCODE_*"]
 
