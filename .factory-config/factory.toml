@@ -52,12 +52,21 @@ protected = [
   ".dependency-cruiser.*", ".importlinter", ".semgrep.yml", ".semgrep/**", ".jscpd.json",
   "pyrightconfig.json", "mypy.ini", ".coveragerc", "eslint.config.*", ".eslintrc*",
   "vitest.config.*", "jest.config.*", "playwright.config.*",
+  "tsconfig.json", "ruff.toml", ".ruff.toml",
 ]
 # Suppressions ajoutées (noqa, type: ignore, eslint-disable, ts-ignore, nosemgrep, exclusions de
 # couverture, tests skip/only) : "review" = montrées au reviewer, qui exige une raison ; "reject" =
 # tâche renvoyée ; "off".
 suppressions = "review"
-post_worktree = ""          # préparation de chaque worktree neuf, ex. "uv sync" ou "npm ci"
+# Préparation de chaque worktree neuf. Conditionnel : les lockfiles n'existent qu'après la tâche de
+# squelette (les phases amont ne contiennent que des documents). Navigateurs Playwright (e2e + Crawl4AI)
+# en cache partagé (~/.cache/ms-playwright) : rapide une fois installés.
+post_worktree = """
+set -e
+if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; fi
+if [ -f agent/uv.lock ]; then (cd agent && uv sync --frozen -q && uv run --frozen python -m playwright install chromium >/dev/null); fi
+if [ -x node_modules/.bin/playwright ]; then npx playwright install chromium >/dev/null; fi
+"""
 # Worktree d'une tâche supprimé dès son merge (place disque : node_modules, .venv…). Sa branche reste :
 # une phase renvoyée par `factory revise` retrouve un worktree neuf. true : les garder pour inspection.
 keep_merged_worktrees = false
