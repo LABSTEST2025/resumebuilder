@@ -137,7 +137,13 @@ required_markers = ["verification", "import-rules"]   # sections vérifiées par
 # Identifiants : ceux d'opencode (abonnement Claude pour claude-agent, clé OpenRouter pour DeepSeek),
 # stockés par opencode et Claude Code, pas dans l'environnement.
 # Skills : opencode n'a pas d'option pour charger un dossier de skill ; ils sont commités dans
-# .opencode/skills/ et découverts automatiquement dans chaque worktree.
+# .opencode/skills/ et découverts automatiquement dans chaque worktree. Tous les rôles voient donc tous
+# les skills ; le modèle n'en charge un que si sa description correspond à la tâche. Répartition prévue
+# par la factory (software-factory 7f2d46d, règles de ciembor/agent-rules-books, MIT) :
+#   architect : clean-architecture, domain-driven-design-distilled, release-it, designing-data-intensive-applications
+#   coder     : frontend-design, a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it
+#   reviewer  : a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it, clean-architecture
+#   ux-designer : ux-mockups, frontend-design ; security-auditor : security-audit
 [providers.opencode-plan]      # phases amont, plan, revues, audit : Opus 5.5 via l'abonnement Claude (claude-agent)
 command = ["opencode", "run", "--standalone", "--auto", "-m", "claude-agent/opus"]
 env_allow = ["OPENCODE_*"]
