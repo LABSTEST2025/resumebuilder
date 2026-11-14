@@ -50,11 +50,18 @@ interface A4SheetProps {
   page: number;
   count: number;
   scale: number;
+  /**
+   * Height of the slice `paginate` gave this page (layout px). The wrapper is
+   * clipped to it so the next page's first block cannot show through the blank
+   * space left at the bottom of a short page (UX §4.1.3 "jamais de ligne
+   * coupée"). Omitted for the empty-CV placeholder, which fills the sheet.
+   */
+  clipHeight?: number;
   children: ReactNode;
 }
 
 /** One A4 sheet plus its "Page n sur N" caption (UX §4.1.3). */
-function A4Sheet({ page, count, scale, children }: A4SheetProps) {
+function A4Sheet({ page, count, scale, clipHeight, children }: A4SheetProps) {
   return (
     <div className="flex flex-col items-center gap-2">
       <div style={{ width: SHEET_WIDTH * scale, height: SHEET_HEIGHT * scale, flex: "none" }}>
@@ -70,7 +77,13 @@ function A4Sheet({ page, count, scale, children }: A4SheetProps) {
             transformOrigin: "top left",
           }}
         >
-          <div className="h-full w-full overflow-hidden">{children}</div>
+          <div
+            data-preview-clip=""
+            className={`w-full overflow-hidden ${clipHeight === undefined ? "h-full" : ""}`}
+            style={clipHeight === undefined ? undefined : { height: clipHeight }}
+          >
+            {children}
+          </div>
         </article>
       </div>
       <p className="m-0 text-xs text-ink-muted">{pageCaption(page, count)}</p>
@@ -78,26 +91,38 @@ function A4Sheet({ page, count, scale, children }: A4SheetProps) {
   );
 }
 
+/** Where one preview page starts and how tall its content slice is (layout px). */
+interface PageSpan {
+  offset: number;
+  height: number;
+}
+
 /**
- * Measures block tops in the first (unclipped) copy of the document. The
- * article is CSS-transformed by `scale`, which `getBoundingClientRect` applies,
- * so distances are divided by the scale to work in layout pixels. Heights are
- * the distances between consecutive block tops so margins are included;
- * `paginate` then only has to add them up.
+ * Measures block tops in the first copy of the document. The article is
+ * CSS-transformed by `scale`, which `getBoundingClientRect` applies, so
+ * distances are divided by the scale to work in layout pixels. Heights are the
+ * distances between consecutive block tops so margins are included; `paginate`
+ * then only has to add them up.
+ *
+ * A page is clipped from its first block to the next page's first block (or the
+ * document end for the last page), not to the full page height: `paginate` may
+ * end a page early to keep a heading with the block that follows it, and the
+ * blank space must not reveal the next page's content.
  */
-function measurePageOffsets(container: HTMLElement, scale: number): number[] | null {
+function measurePageSpans(container: HTMLElement, scale: number): PageSpan[] | null {
   const documentElement = container.querySelector<HTMLElement>(".cv-document");
   if (documentElement === null) {
     return null;
   }
 
   const factor = scale > 0 ? scale : 1;
+  const documentRect = documentElement.getBoundingClientRect();
   const blocks = Array.from(documentElement.querySelectorAll<HTMLElement>("[data-block]"));
   if (blocks.length === 0) {
-    return [0];
+    return [{ offset: 0, height: documentRect.height / factor }];
   }
 
-  const documentTop = documentElement.getBoundingClientRect().top;
+  const documentTop = documentRect.top;
   const tops = blocks.map((block) => (block.getBoundingClientRect().top - documentTop) / factor);
   const heights = blocks.map((block, index) => {
     const next = tops[index + 1];
@@ -106,10 +131,14 @@ function measurePageOffsets(container: HTMLElement, scale: number): number[] | n
     return Math.max(0, height);
   });
   const keepWithNext = blocks.map((block) => block.hasAttribute("data-keep-with-next"));
+  const pages = paginate(heights, keepWithNext, PAGE_CONTENT_HEIGHT);
 
-  return paginate(heights, keepWithNext, PAGE_CONTENT_HEIGHT).map(
-    (page) => tops[page[0] ?? 0] ?? 0,
-  );
+  return pages.map((page, pageIndex) => {
+    const offset = tops[page[0] ?? 0] ?? 0;
+    const nextPage = pages[pageIndex + 1];
+    const end = nextPage === undefined ? documentRect.height / factor : (tops[nextPage[0] ?? 0] ?? 0);
+    return { offset, height: Math.max(0, end - offset) };
+  });
 }
 
 /**
@@ -125,7 +154,7 @@ export function CvPreview() {
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [scale, setScale] = useState(1);
-  const [pageOffsets, setPageOffsets] = useState<number[]>([0]);
+  const [pageSpans, setPageSpans] = useState<PageSpan[]>([{ offset: 0, height: 0 }]);
   const [fontsReady, setFontsReady] = useState(false);
   const [exportState, setExportState] = useState<ExportState>("idle");
   const [doneText, setDoneText] = useState("");
@@ -192,16 +221,16 @@ export function CvPreview() {
 
   useIsomorphicLayoutEffect(() => {
     if (empty) {
-      setPageOffsets([0]);
+      setPageSpans([{ offset: 0, height: 0 }]);
       return;
     }
     const container = scrollRef.current;
     if (container === null) {
       return;
     }
-    const offsets = measurePageOffsets(container, scale);
-    if (offsets !== null && offsets.length > 0) {
-      setPageOffsets(offsets);
+    const spans = measurePageSpans(container, scale);
+    if (spans !== null && spans.length > 0) {
+      setPageSpans(spans);
     }
   }, [cv, empty, fontsReady, scale]);
 
@@ -269,7 +298,7 @@ export function CvPreview() {
       <div className="sticky top-0 z-10 flex shrink-0 items-center gap-3 bg-desk px-6 py-3">
         <h2 className="m-0 whitespace-nowrap text-sm font-semibold">{PREVIEW_TITLE}</h2>
         <span className="whitespace-nowrap text-xs text-ink-muted">
-          {pageCountLabel(pageOffsets.length)}
+          {pageCountLabel(pageSpans.length)}
         </span>
         <span className="flex-1" />
         <p
@@ -295,14 +324,15 @@ export function CvPreview() {
               </div>
             </A4Sheet>
           ) : (
-            pageOffsets.map((offset, index) => (
+            pageSpans.map((span, index) => (
               <A4Sheet
                 key={index}
                 page={index + 1}
-                count={pageOffsets.length}
+                count={pageSpans.length}
                 scale={scale}
+                clipHeight={span.height}
               >
-                <div style={{ transform: `translateY(-${offset}px)` }}>
+                <div style={{ transform: `translateY(-${span.offset}px)` }}>
                   <CvDocument cv={cv} highlight={highlight?.target ?? null} />
                 </div>
               </A4Sheet>

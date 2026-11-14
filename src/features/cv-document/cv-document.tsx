@@ -126,23 +126,22 @@ function ExperienceEntry({ entry, highlighted }: { entry: Experience; highlighte
   const company = joinParts([entry.company.trim(), entry.location.trim()], ", ");
   const bullets = splitLines(entry.description);
   const hasHeading = position.length > 0 || dates.length > 0;
+  const hasHeader = hasHeading || company.length > 0;
 
   return (
     <div className="cv-entry">
-      {hasHeading ? (
-        <div
-          className="cv-line"
-          data-block
-          data-keep-with-next={company.length > 0 || bullets.length > 0 ? "" : undefined}
-        >
-          <strong>{position}</strong>
-          {dates.length > 0 ? <span>{dates}</span> : null}
+      {/* Architecture §7.8: position + dates + company is ONE indivisible
+          block, kept with the first bullet. */}
+      {hasHeader ? (
+        <div data-block data-keep-with-next={bullets.length > 0 ? "" : undefined}>
+          {hasHeading ? (
+            <div className="cv-line">
+              <strong>{position}</strong>
+              {dates.length > 0 ? <span>{dates}</span> : null}
+            </div>
+          ) : null}
+          {company.length > 0 ? <p className="cv-sub">{company}</p> : null}
         </div>
-      ) : null}
-      {company.length > 0 ? (
-        <p className="cv-sub" data-block data-keep-with-next={bullets.length > 0 ? "" : undefined}>
-          {company}
-        </p>
       ) : null}
       {bullets.map((bullet, index) => (
         <p className={classes("cv-bullet", highlighted)} data-block key={index}>
@@ -185,23 +184,21 @@ function EducationEntry({ entry }: { entry: Education }) {
   const school = entry.school.trim();
   const honors = entry.honors.trim();
   const hasHeading = degree.length > 0 || dates.length > 0;
+  const hasHeader = hasHeading || school.length > 0;
 
   return (
     <div className="cv-entry">
-      {hasHeading ? (
-        <div
-          className="cv-line"
-          data-block
-          data-keep-with-next={school.length > 0 || honors.length > 0 ? "" : undefined}
-        >
-          <strong>{degree}</strong>
-          {dates.length > 0 ? <span>{dates}</span> : null}
+      {/* Architecture §7.8: degree + dates + school is one indivisible block. */}
+      {hasHeader ? (
+        <div data-block data-keep-with-next={honors.length > 0 ? "" : undefined}>
+          {hasHeading ? (
+            <div className="cv-line">
+              <strong>{degree}</strong>
+              {dates.length > 0 ? <span>{dates}</span> : null}
+            </div>
+          ) : null}
+          {school.length > 0 ? <p className="cv-sub">{school}</p> : null}
         </div>
-      ) : null}
-      {school.length > 0 ? (
-        <p className="cv-sub" data-block data-keep-with-next={honors.length > 0 ? "" : undefined}>
-          {school}
-        </p>
       ) : null}
       {honors.length > 0 ? (
         <p className="cv-p" data-block>{`Mention : ${honors}`}</p>

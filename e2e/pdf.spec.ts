@@ -119,6 +119,46 @@ async function readPdf(path: string): Promise<{ pages: PdfPageText[] }> {
   return { pages };
 }
 
+/**
+ * Each preview sheet clips the document to the slice `paginate` gave it, so no
+ * block may cross the bottom edge of that clip (UX §4.1.3 "jamais de ligne
+ * coupée"). Blocks wholly above or below the clip belong to another page.
+ */
+async function expectNoBlockCrossesSheetClip(page: Page): Promise<void> {
+  const sheets = page.locator('article[aria-label^="Aperçu de la page"]');
+  const count = await sheets.count();
+
+  for (let index = 0; index < count; index += 1) {
+    const result = await sheets.nth(index).evaluate((article) => {
+      const clip = article.querySelector<HTMLElement>("[data-preview-clip]");
+      if (clip === null) {
+        return { ok: false, offenders: ["missing clip wrapper"] };
+      }
+
+      const clipRect = clip.getBoundingClientRect();
+      const offenders: string[] = [];
+      for (const block of article.querySelectorAll<HTMLElement>("[data-block]")) {
+        const rect = block.getBoundingClientRect();
+        if (rect.bottom <= clipRect.top + 0.5) {
+          continue;
+        }
+        if (rect.top >= clipRect.bottom - 0.5) {
+          continue;
+        }
+        if (rect.bottom > clipRect.bottom + 0.5) {
+          offenders.push((block.textContent ?? "").slice(0, 80));
+        }
+      }
+      return { ok: offenders.length === 0, offenders };
+    });
+
+    expect(
+      result.ok,
+      `sheet ${index + 1} cuts a block: ${result.offenders.join(" | ")}`,
+    ).toBe(true);
+  }
+}
+
 async function downloadPdf(page: Page): Promise<string> {
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter en PDF" }).click();
@@ -191,10 +231,25 @@ test("paginates a long CV without cutting a witness line", async ({ page }) => {
   await seedStorage(page, longCv());
   await page.goto("/");
 
-  await expect(page.getByText(/^Page 1 sur \d+$/)).toBeVisible();
-  const firstCaption = await page.getByText(/^Page 1 sur \d+$/).textContent();
+  const caption = page.getByText(/^Page 1 sur \d+$/);
+  const sheets = page.locator('article[aria-label^="Aperçu de la page"]');
+  await expect(caption).toBeVisible();
+
+  // Web fonts change line heights, so the first measurement can be replaced by
+  // a later one: wait for the caption and the rendered sheets to agree.
+  await expect
+    .poll(async () => {
+      const text = await caption.textContent();
+      const count = Number(text?.match(/sur (\d+)/)?.[1] ?? "0");
+      return count >= 2 && count === (await sheets.count());
+    })
+    .toBe(true);
+
+  const firstCaption = await caption.textContent();
   const pageCount = Number(firstCaption?.match(/sur (\d+)/)?.[1] ?? "0");
   expect(pageCount).toBeGreaterThanOrEqual(2);
+
+  await expectNoBlockCrossesSheetClip(page);
 
   const { pages } = await readPdf(await downloadPdf(page));
   expect(pages.length).toBeGreaterThanOrEqual(2);
