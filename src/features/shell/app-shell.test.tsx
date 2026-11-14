@@ -151,7 +151,7 @@ describe("AppShell — header and tabs", () => {
     mockMatchMedia(true);
     renderShell(seededStore(fullCv(), demoOffer()));
 
-    const offerTab = screen.getByRole("tab", { name: "Offre, une offre active" });
+    const offerTab = screen.getByRole("tab", { name: "Offre, 1 offre, une offre active" });
     expect(within(offerTab).getByText("1 offre")).toBeInTheDocument();
   });
 });

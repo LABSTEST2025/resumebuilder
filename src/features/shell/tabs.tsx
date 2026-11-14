@@ -100,12 +100,17 @@ export function Tabs({ active, onChange, offerActive }: TabsProps) {
       >
         {TAB_OFFER}
         {offerActive ? (
-          <span
-            aria-hidden="true"
-            className="rounded-1 border border-line-strong px-1 text-xs font-normal text-ink-soft"
-          >
-            {OFFER_BADGE}
-          </span>
+          <>
+            {/* Keep the visible label "Offre 1 offre" tokenised with a space:
+                WCAG 2.5.3 needs it inside the accessible name. */}
+            {" "}
+            <span
+              aria-hidden="true"
+              className="rounded-1 border border-line-strong px-1 text-xs font-normal text-ink-soft"
+            >
+              {OFFER_BADGE}
+            </span>
+          </>
         ) : null}
       </button>
     </div>
