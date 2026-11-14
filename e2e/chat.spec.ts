@@ -15,6 +15,8 @@ const INVALID_TARGET_TEXT =
 /** Deterministic `FakeChatModel` output for the demo offer (architecture §7.6). */
 const EXPECTED_SUMMARY =
   "Profil ciblé pour le poste de Développeur·se full-stack React / Python : React, TypeScript, Python.";
+/** Manual edit made after the proposal was built (FR23 stale case). */
+const MANUAL_SUMMARY = "Résumé rédigé à la main après la proposition.";
 
 /** Match card summary, computed from the shared coverage expectations. */
 const fullCoverage = expectations.coverage.find((entry) => entry.cvFixture === "cv-full.json");
@@ -81,6 +83,18 @@ function proposalCards(page: Page) {
     .filter({ has: page.getByRole("heading", { name: "Proposition de modification" }) });
 }
 
+function editor(page: Page) {
+  return page.getByRole("region", { name: "Éditeur du CV" });
+}
+
+function preview(page: Page) {
+  return page.getByRole("region", { name: "Aperçu A4" });
+}
+
+function summaryField(page: Page) {
+  return editor(page).getByRole("textbox", { name: "Résumé / accroche", exact: true });
+}
+
 // Playwright considers a stack ready as soon as Next answers; the Python agent
 // can still be starting. Wait for both health endpoints so the first run is not
 // a spurious "agent unreachable" (the suite also runs this spec on stack B).
@@ -127,6 +141,10 @@ test("compares, proposes, accepts and refuses from the assistant", async ({ page
     .poll(async () => (await persistedCv(page)).summary)
     .toBe(EXPECTED_SUMMARY);
 
+  // FR23: the change is visible immediately in both CV surfaces, without a reload.
+  await expect(summaryField(page)).toHaveValue(EXPECTED_SUMMARY);
+  await expect(preview(page).getByText(EXPECTED_SUMMARY, { exact: true }).first()).toBeVisible();
+
   await sendMessage(page, "Proposer une accroche adaptée");
   await expect(proposalCards(page)).toHaveCount(2);
 
@@ -135,6 +153,36 @@ test("compares, proposes, accepts and refuses from the assistant", async ({ page
   await second.getByRole("button", { name: /^Refuser la proposition/ }).click();
   await expect(second.getByText("Refusée")).toBeVisible();
   expect(await persistedCv(page)).toEqual(beforeRefusal);
+});
+
+test("marks a proposal stale when the CV was edited manually before accepting", async ({ page }) => {
+  await seedStorage(page);
+  await page.goto("/");
+
+  await sendMessage(page, "Proposer une accroche adaptée");
+  await expect(proposalCards(page)).toHaveCount(1);
+  const card = proposalCards(page).first();
+  await expect(card.getByText(EXPECTED_SUMMARY, { exact: true })).toBeVisible();
+
+  // The user edits the target manually while the card is still pending.
+  await summaryField(page).fill(MANUAL_SUMMARY);
+  await expect(preview(page).getByText(MANUAL_SUMMARY, { exact: true }).first()).toBeVisible();
+  const beforeAccept = await persistedCv(page);
+
+  await card.getByRole("button", { name: /^Accepter la proposition/ }).click();
+
+  await expect(card.getByText("Périmée", { exact: true })).toBeVisible();
+  await expect(
+    card.getByText("Proposition périmée : le CV a changé depuis. Redemandez une proposition.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // FR23 stale case: nothing is applied, in memory or in the persisted CV.
+  await expect(summaryField(page)).toHaveValue(MANUAL_SUMMARY);
+  await expect(preview(page).getByText(MANUAL_SUMMARY, { exact: true }).first()).toBeVisible();
+  await expect(preview(page).getByText(EXPECTED_SUMMARY, { exact: true })).toHaveCount(0);
+  expect(await persistedCv(page)).toEqual(beforeAccept);
 });
 
 test("answers an unsupported proposal target with text and no card", async ({ page }) => {

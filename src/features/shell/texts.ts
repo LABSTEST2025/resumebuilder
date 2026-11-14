@@ -6,7 +6,13 @@ export const TABS_LABEL = "Espaces de travail";
 export const TAB_CV = "CV";
 export const TAB_OFFER = "Offre";
 export const OFFER_BADGE = "1 offre";
-export const OFFER_TAB_ACTIVE_LABEL = "Offre, une offre active";
+/**
+ * Accessible name while an offer is active. It quotes the visible badge
+ * (« 1 offre ») in the same order as the rendered text, then the UX §4.0
+ * phrase « une offre active »: WCAG 2.5.3 (axe `label-content-name-mismatch`)
+ * requires the visible label to be contained in the accessible name.
+ */
+export const OFFER_TAB_ACTIVE_LABEL = "Offre, 1 offre, une offre active";
 
 export const SKIP_TO_ASSISTANT = "Aller à l'assistant";
 export const SKIP_TO_MAIN = "Aller au contenu";
