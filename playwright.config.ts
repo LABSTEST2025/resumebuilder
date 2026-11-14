@@ -1,12 +1,14 @@
 import { defineConfig } from "@playwright/test";
 
+import { ports, urls } from "./e2e/ports";
+
 const CANARY = "e2e-canary-0123456789abcdef";
 
 const stackA: Record<string, string> = {
-  AGENT_PORT: "8210",
-  AGENT_URL: "http://127.0.0.1:8210/",
+  AGENT_PORT: String(ports.agentA),
+  AGENT_URL: `${urls.agentA}/`,
   AGENT_LOG: "test-results/agent-a.log",
-  NEXT_PORT: "3110",
+  NEXT_PORT: String(ports.nextA),
   LLM_MODE: "fake",
   OFFER_FETCH_ALLOW_LOCALHOST: "1",
   OPENROUTER_API_KEY: CANARY,
@@ -16,10 +18,10 @@ const stackA: Record<string, string> = {
 };
 
 const stackB: Record<string, string> = {
-  AGENT_PORT: "8211",
-  AGENT_URL: "http://127.0.0.1:8211/",
+  AGENT_PORT: String(ports.agentB),
+  AGENT_URL: `${urls.agentB}/`,
   AGENT_LOG: "test-results/agent-b.log",
-  NEXT_PORT: "3111",
+  NEXT_PORT: String(ports.nextB),
   LLM_MODE: "fake",
   OFFER_FETCH_ALLOW_LOCALHOST: "0",
   OPENROUTER_API_KEY: "",
@@ -39,31 +41,31 @@ export default defineConfig({
   projects: [
     {
       name: "main",
-      use: { baseURL: "http://127.0.0.1:3110" },
+      use: { baseURL: urls.nextA },
     },
     {
       name: "ssrf-default",
-      use: { baseURL: "http://127.0.0.1:3111" },
+      use: { baseURL: urls.nextB },
     },
   ],
   webServer: [
     {
       command: "node e2e/fixtures/serve.mjs",
-      url: "http://127.0.0.1:4010/offers/offre-lumen.html",
+      url: `${urls.fixtures}/offers/offre-lumen.html`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { PORT: "4010" },
+      env: { PORT: String(ports.fixtures) },
     },
     {
       command: "node scripts/e2e-stack.mjs",
-      url: "http://127.0.0.1:3110/",
+      url: `${urls.nextA}/`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: stackA,
     },
     {
       command: "node scripts/e2e-stack.mjs",
-      url: "http://127.0.0.1:3111/",
+      url: `${urls.nextB}/`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: stackB,

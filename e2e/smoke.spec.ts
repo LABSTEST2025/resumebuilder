@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-const AGENT_HEALTH_URLS = ["http://127.0.0.1:8210/health", "http://127.0.0.1:8211/health"];
+import { urls } from "./ports";
+
+const AGENT_HEALTH_URLS = [`${urls.agentA}/health`, `${urls.agentB}/health`];
 
 test("the app starts on the project stack", async ({ page }) => {
   await page.goto("/");
