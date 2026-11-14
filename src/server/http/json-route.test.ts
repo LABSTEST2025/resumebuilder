@@ -1,7 +1,7 @@
 import "server-only";
 
 import { describe, expect, it, vi } from "vitest";
-import { z } from "../../../zod";
+import { z } from "zod";
 
 import { errorResponse, handleJsonPost, readJsonBody } from "./json-route";
 

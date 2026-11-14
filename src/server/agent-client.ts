@@ -1,9 +1,6 @@
 import "server-only";
 
-// Go through the repository facade (`zod/index.ts`) exactly like `src/domain`:
-// mixing it with the `"zod"` package entry gives two type identities and makes
-// TypeScript exhaust its heap when a domain schema is nested in `z.object`.
-import { z } from "../../zod";
+import { z } from "zod";
 import { Cv } from "../domain/cv/schema";
 import { ActiveOffer, OFFER_ERROR_CODES } from "../domain/offer/schema";
 import { getEnv, type ServerEnv } from "./env";

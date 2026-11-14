@@ -1,8 +1,6 @@
 import "server-only";
 
-// Same Zod facade as `src/domain`; see `agent-client.ts` for why the package
-// entry must not be mixed with it.
-import { z } from "../../../zod";
+import { z } from "zod";
 
 /** Error body shared by every JSON route (architecture §4.4, §7.2). */
 export type ErrorBody = { error: { code: string } };
