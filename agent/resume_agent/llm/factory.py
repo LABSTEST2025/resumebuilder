@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import functools
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from typing import Any, Final
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
-from langchain_core.outputs import ChatResult
+from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
 from resume_agent.config import FAKE_MODEL_MESSAGE, Settings
 from resume_agent.domain.errors import AppError, ErrorCode
-from resume_agent.llm.errors import translate_model_errors, translate_model_errors_async
+from resume_agent.llm.errors import (
+    PROVIDER_ERRORS,
+    translate_model_errors,
+    translate_model_errors_async,
+)
 from resume_agent.llm.fake import FakeChatModel
 
 logger = logging.getLogger(__name__)
@@ -98,6 +102,55 @@ class OpenRouterChatModel(ChatOpenAI):
             **kwargs,
         )
         return await translate_model_errors_async(operation)
+
+    def _stream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> Iterator[ChatGenerationChunk]:
+        """Translate provider errors on the streaming path too (NFR2).
+
+        `stream()`/`astream()` and runs with a streaming callback handler bypass
+        `_generate`/`_agenerate` and call this method directly, so the translation has to
+        happen here as well. The `AppError` is raised *outside* the handler so that no
+        original message or exception chain is kept.
+        """
+        failure: AppError | None = None
+        try:
+            yield from super()._stream(
+                messages,
+                stop=stop,
+                run_manager=run_manager,
+                **kwargs,
+            )
+        except PROVIDER_ERRORS:
+            failure = AppError(ErrorCode.MODEL_UNREACHABLE)
+        if failure is not None:
+            raise failure from None
+
+    async def _astream(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        """Async counterpart of `_stream`."""
+        failure: AppError | None = None
+        try:
+            async for chunk in super()._astream(
+                messages,
+                stop=stop,
+                run_manager=run_manager,
+                **kwargs,
+            ):
+                yield chunk
+        except PROVIDER_ERRORS:
+            failure = AppError(ErrorCode.MODEL_UNREACHABLE)
+        if failure is not None:
+            raise failure from None
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel:

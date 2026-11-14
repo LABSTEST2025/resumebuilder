@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import ClassVar, NoReturn
+from collections.abc import AsyncIterator, Callable, Iterator
+from typing import Any, ClassVar, NoReturn
+from uuid import UUID
 
 import openai
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import ChatGenerationChunk
 from langchain_openai import ChatOpenAI
 
 from resume_agent.domain.errors import AppError, ErrorCode
@@ -113,6 +116,64 @@ async def test_agenerate_translates_openai_errors(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(ChatOpenAI, "_agenerate", boom)
     with pytest.raises(AppError) as error:
         await _build_openrouter_model().ainvoke("Bonjour")
+    _assert_no_leak(error.value)
+
+
+def _raise_provider_error_while_streaming(
+    self: ChatOpenAI,
+    *args: object,
+    **kwargs: object,
+) -> Iterator[ChatGenerationChunk]:
+    del self, args, kwargs
+    yield from ()
+    raise _authentication_error()
+
+
+async def _raise_provider_error_while_streaming_async(
+    self: ChatOpenAI,
+    *args: object,
+    **kwargs: object,
+) -> AsyncIterator[ChatGenerationChunk]:
+    del self, args, kwargs
+    for chunk in ():
+        yield chunk
+    raise openai.APIConnectionError(message=f"bad key {SECRET}", request=object())
+
+
+def test_stream_translates_openai_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ChatOpenAI, "_stream", _raise_provider_error_while_streaming)
+    with pytest.raises(AppError) as error:
+        list(_build_openrouter_model().stream("Bonjour"))
+    _assert_no_leak(error.value)
+
+
+async def test_astream_translates_openai_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ChatOpenAI, "_astream", _raise_provider_error_while_streaming_async)
+    with pytest.raises(AppError) as error:
+        async for _chunk in _build_openrouter_model().astream("Bonjour"):
+            pass
+    _assert_no_leak(error.value)
+
+
+class _StreamingHandler(BaseCallbackHandler):
+    """Minimal streaming callback handler, enough for `_should_stream` (§4.6 paths)."""
+
+    def tap_output_iter(self, run_id: UUID, output: Iterator[Any]) -> Iterator[Any]:
+        del run_id
+        return output
+
+    def tap_output_aiter(self, run_id: UUID, output: AsyncIterator[Any]) -> AsyncIterator[Any]:
+        del run_id
+        return output
+
+
+async def test_ainvoke_with_a_streaming_handler_translates_openai_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ChatOpenAI, "_astream", _raise_provider_error_while_streaming_async)
+    model = _build_openrouter_model()
+    with pytest.raises(AppError) as error:
+        await model.ainvoke("Bonjour", config={"callbacks": [_StreamingHandler()]})
     _assert_no_leak(error.value)
 
 
