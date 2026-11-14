@@ -1,0 +1,156 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** `localStorage` envelope from architecture §4.1. */
+const PERSISTENCE_KEY = "atelier-cv/v1";
+
+const CORRUPT_TITLE = "Données réinitialisées";
+const CORRUPT_TEXT =
+  "Les données enregistrées dans ce navigateur étaient illisibles : l'application repart d'un CV vide et sans offre.";
+
+function section(page: Page, name: string) {
+  return page.getByRole("region", { name });
+}
+
+test("edits every CV section and keeps the content after a reload", async ({ page }) => {
+  // Each Playwright test gets a fresh context: localStorage starts empty here.
+  await page.goto("/");
+
+  const identity = section(page, "Identité");
+  await expect(identity).toBeVisible();
+  await identity.getByLabel("Nom complet").fill("Camille Martin");
+  await identity.getByLabel("Titre").fill("Développeuse full-stack");
+  await identity.getByLabel("Email").fill("camille.martin@example.com");
+  await identity.getByLabel("Téléphone").fill("06 12 34 56 78");
+  await identity.getByLabel("Ville").fill("Lyon");
+
+  await identity.getByRole("button", { name: "Ajouter un lien" }).click();
+  await identity.getByLabel("Libellé").fill("GitHub");
+  await identity.getByLabel("Adresse").fill("https://github.com/camille-martin");
+
+  const profile = section(page, "Profil");
+  await profile.getByLabel("Résumé / accroche").fill("Profil de développeuse full-stack.");
+
+  const experiences = section(page, "Expériences");
+  await experiences.getByRole("button", { name: "Ajouter une expérience" }).click();
+  await experiences.getByLabel("Poste").fill("Développeuse full-stack");
+  await experiences.getByLabel("Entreprise").fill("Lumen Santé");
+  await experiences.getByLabel("Lieu").fill("Lyon");
+  const experienceStart = experiences.getByRole("group", { name: "Début" });
+  await experienceStart.getByLabel("Mois").selectOption("03");
+  await experienceStart.getByLabel("Année").selectOption("2021");
+  await experiences.getByRole("checkbox", { name: "En cours" }).check();
+  await expect(experiences.getByRole("group", { name: "Fin" })).toHaveCount(0);
+  await experiences.getByLabel("Description").fill("API FastAPI.\nFront React.");
+
+  const educations = section(page, "Formations");
+  await educations.getByRole("button", { name: "Ajouter une formation" }).click();
+  await educations.getByLabel("Diplôme").fill("Diplôme d'ingénieur informatique");
+  await educations.getByLabel("Établissement").fill("INSA Lyon");
+  const educationStart = educations.getByRole("group", { name: "Début" });
+  await educationStart.getByLabel("Mois").selectOption("09");
+  await educationStart.getByLabel("Année").selectOption("2012");
+  const educationEnd = educations.getByRole("group", { name: "Fin" });
+  await educationEnd.getByLabel("Mois").selectOption("06");
+  await educationEnd.getByLabel("Année").selectOption("2017");
+  await educations.getByLabel("Mention").fill("Bien");
+
+  const skills = section(page, "Compétences");
+  await skills.getByRole("button", { name: "Ajouter une catégorie" }).click();
+  await skills.getByLabel("Catégorie (facultatif)").fill("Langages");
+  await skills.getByLabel("Compétences").fill("TypeScript\nPython");
+
+  const languages = section(page, "Langues");
+  await languages.getByRole("button", { name: "Ajouter une langue" }).click();
+  await languages.getByRole("textbox", { name: "Langue", exact: true }).fill("Français");
+  await languages.getByRole("combobox", { name: "Niveau", exact: true }).selectOption("native");
+
+  const projects = section(page, "Projets");
+  await projects.getByRole("button", { name: "Ajouter un projet" }).click();
+  await projects.getByLabel("Nom", { exact: true }).fill("Atelier CV");
+  await projects.getByLabel("Lien (facultatif)").fill("https://github.com/camille-martin/atelier-cv");
+  await projects.getByLabel("Description").fill("Application locale de rédaction de CV.");
+
+  await page.reload();
+
+  await expect(
+    section(page, "Identité").getByRole("textbox", { name: "Nom complet", exact: true }),
+  ).toHaveValue("Camille Martin");
+  await expect(
+    section(page, "Identité").getByRole("textbox", { name: "Titre", exact: true }),
+  ).toHaveValue("Développeuse full-stack");
+  await expect(
+    section(page, "Profil").getByRole("textbox", { name: "Résumé / accroche", exact: true }),
+  ).toHaveValue("Profil de développeuse full-stack.");
+  await expect(
+    section(page, "Expériences").getByRole("textbox", { name: "Poste", exact: true }),
+  ).toHaveValue("Développeuse full-stack");
+  await expect(section(page, "Expériences").getByRole("checkbox", { name: "En cours" })).toBeChecked();
+  await expect(
+    section(page, "Formations").getByRole("textbox", { name: "Diplôme", exact: true }),
+  ).toHaveValue("Diplôme d'ingénieur informatique");
+  await expect(
+    section(page, "Compétences").getByRole("textbox", {
+      name: "Catégorie (facultatif)",
+      exact: true,
+    }),
+  ).toHaveValue("Langages");
+  await expect(
+    section(page, "Langues").getByRole("combobox", { name: "Niveau", exact: true }),
+  ).toHaveValue("native");
+  await expect(
+    section(page, "Projets").getByRole("textbox", { name: "Nom", exact: true }),
+  ).toHaveValue("Atelier CV");
+});
+
+test("adds, reorders and removes an entry without navigating", async ({ page }) => {
+  // Fresh context: empty localStorage (first run).
+  const navigations: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) {
+      navigations.push(frame.url());
+    }
+  });
+
+  await page.goto("/");
+  const experiences = section(page, "Expériences");
+  await expect(experiences).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // Hydration performs a same-document history update, reported by
+  // framenavigated; record the settled count before interacting.
+  const navigationsAfterLoad = navigations.length;
+  await experiences.getByRole("button", { name: "Ajouter une expérience" }).click();
+  await experiences.getByLabel("Poste").fill("Première");
+
+  await experiences.getByRole("button", { name: "Ajouter une expérience" }).click();
+  await experiences.getByLabel("Poste").nth(1).fill("Seconde");
+  await expect(experiences.getByLabel("Poste").nth(0)).toHaveValue("Première");
+  await expect(experiences.getByLabel("Poste").nth(1)).toHaveValue("Seconde");
+
+  await experiences.getByRole("button", { name: "Monter : Seconde" }).click();
+  await expect(experiences.getByLabel("Poste").nth(0)).toHaveValue("Seconde");
+  await expect(experiences.getByLabel("Poste").nth(1)).toHaveValue("Première");
+
+  await experiences.getByRole("button", { name: "Supprimer : Seconde" }).click();
+  await expect(experiences.getByText("Supprimer cette entrée ?")).toBeVisible();
+  await experiences.getByRole("button", { name: "Supprimer définitivement" }).click();
+
+  await expect(experiences.getByLabel("Poste")).toHaveCount(1);
+  await expect(experiences.getByLabel("Poste").first()).toHaveValue("Première");
+  expect(navigations).toHaveLength(navigationsAfterLoad);
+});
+
+test("shows the corrupt-data banner and starts from an empty CV (NFR13)", async ({ page }) => {
+  await page.addInitScript(
+    (key) => window.localStorage.setItem(key, "{ this is not valid json"),
+    PERSISTENCE_KEY,
+  );
+  await page.goto("/");
+
+  await expect(page.getByText(CORRUPT_TITLE)).toBeVisible();
+  await expect(page.getByText(CORRUPT_TEXT)).toBeVisible();
+
+  const identity = section(page, "Identité");
+  await expect(identity.getByLabel("Nom complet")).toHaveValue("");
+  await expect(identity.getByLabel("Titre")).toHaveValue("");
+  await expect(section(page, "Expériences").getByLabel("Poste")).toHaveCount(0);
+});
