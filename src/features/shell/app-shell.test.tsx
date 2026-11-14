@@ -19,6 +19,12 @@ vi.mock("../assistant", () => ({
   AssistantPanel: () => <button type="button">Message</button>,
 }));
 
+// `next/font/local` is a build-time macro; the preview imports it for the CV
+// font. A stable stub keeps the shell test focused on the shell.
+vi.mock("next/font/local", () => ({
+  default: () => ({ className: "cv-font", variable: "cv-font" }),
+}));
+
 interface MemoryStorage extends StorageLike {
   readonly values: Map<string, string>;
   failWrites: boolean;
