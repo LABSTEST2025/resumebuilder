@@ -1,0 +1,238 @@
+"""``POST /offer/analyze``: envelope, statuses and camelCase contract (architecture §4.4)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain_core.language_models import BaseChatModel
+
+from resume_agent.api.app import create_app
+from resume_agent.config import Settings
+from resume_agent.domain.errors import AppError, ErrorCode, http_status
+from resume_agent.fetch.ports import FetchedPage, OfferFetcher
+from resume_agent.llm.factory import UnconfiguredChatModel
+from resume_agent.llm.fake import FakeChatModel
+from tests.fakes import FakeFetcher
+
+FETCHER_ERROR_CODES = [
+    ErrorCode.URL_SCHEME_NOT_ALLOWED,
+    ErrorCode.URL_HOST_NOT_ALLOWED,
+    ErrorCode.FETCH_UNREACHABLE,
+    ErrorCode.FETCH_TIMEOUT,
+    ErrorCode.FETCH_TOO_LARGE,
+    ErrorCode.FETCH_EMPTY,
+]
+
+
+def _client(
+    settings: Settings,
+    *,
+    fetcher: OfferFetcher | None = None,
+    model: BaseChatModel | None = None,
+    raise_server_exceptions: bool = True,
+) -> TestClient:
+    app = create_app(
+        settings,
+        model=model if model is not None else FakeChatModel(),
+        fetcher=fetcher if fetcher is not None else FakeFetcher(),
+    )
+    return TestClient(app, raise_server_exceptions=raise_server_exceptions)
+
+
+def _url_payload(url: str, cv: dict[str, Any]) -> dict[str, Any]:
+    return {"source": {"kind": "url", "url": url}, "cv": cv}
+
+
+def _text_payload(text: str, cv: dict[str, Any]) -> dict[str, Any]:
+    return {"source": {"kind": "text", "text": text}, "cv": cv}
+
+
+def test_a_url_analysis_returns_a_camel_case_offer_matching_the_ts_shape(
+    settings: Settings,
+    cv_full_data: dict[str, Any],
+    offer_demo_url: str,
+    offer_demo_text: str,
+    expectations_data: dict[str, Any],
+) -> None:
+    fetcher = FakeFetcher(
+        pages={offer_demo_url: FetchedPage(url=offer_demo_url, markdown=offer_demo_text)}
+    )
+
+    response = _client(settings, fetcher=fetcher).post(
+        "/offer/analyze", json=_url_payload(offer_demo_url, cv_full_data)
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"offer"}
+    offer = body["offer"]
+    assert set(offer) == {
+        "id",
+        "source",
+        "analyzedAt",
+        "content",
+        "truncated",
+        "cvWasEmpty",
+        "keyPoints",
+    }
+    assert offer["source"] == {"kind": "url", "url": offer_demo_url}
+    assert offer["content"] == offer_demo_text
+    assert offer["truncated"] is False
+    assert offer["cvWasEmpty"] is False
+    assert set(offer["keyPoints"]) == {
+        "jobTitle",
+        "company",
+        "location",
+        "contractType",
+        "missions",
+        "requiredSkills",
+        "preferredSkills",
+        "keywords",
+        "cvHighlights",
+    }
+    assert offer["keyPoints"] == expectations_data["offerDemo"]
+    assert "cv_was_empty" not in response.text
+    assert "key_points" not in response.text
+
+
+def test_pasted_text_uses_the_same_pipeline(
+    settings: Settings,
+    cv_full_data: dict[str, Any],
+    offer_demo_text: str,
+    expectations_data: dict[str, Any],
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze", json=_text_payload(offer_demo_text, cv_full_data)
+    )
+
+    assert response.status_code == 200
+    offer = response.json()["offer"]
+    assert offer["source"] == {"kind": "text"}
+    assert offer["keyPoints"] == expectations_data["offerDemo"]
+
+
+def test_the_analyzed_offer_carries_the_empty_cv_flag(
+    settings: Settings,
+    cv_empty_data: dict[str, Any],
+    offer_demo_text: str,
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze", json=_text_payload(offer_demo_text, cv_empty_data)
+    )
+
+    assert response.status_code == 200
+    assert response.json()["offer"]["cvWasEmpty"] is True
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", ""])
+def test_a_non_json_content_type_is_refused_with_415(
+    settings: Settings,
+    cv_full_data: dict[str, Any],
+    offer_demo_text: str,
+    content_type: str,
+) -> None:
+    headers = {"content-type": content_type} if content_type else {}
+    response = _client(settings).post(
+        "/offer/analyze",
+        content=b"{}",
+        headers=headers,
+    )
+
+    assert response.status_code == 415
+    assert response.json() == {"error": {"code": "invalid_request"}}
+
+
+def test_an_invalid_body_is_a_400_invalid_request(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze",
+        json={"source": {"kind": "text", "text": "Une offre"}},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "invalid_request"}}
+
+
+def test_unreadable_json_is_a_400_invalid_request(settings: Settings) -> None:
+    response = _client(settings).post(
+        "/offer/analyze",
+        content=b"{not json",
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "invalid_request"}}
+
+
+def test_blank_text_is_a_400_text_empty(settings: Settings, cv_full_data: dict[str, Any]) -> None:
+    response = _client(settings).post("/offer/analyze", json=_text_payload("   \n", cv_full_data))
+
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "text_empty"}}
+
+
+def test_text_above_the_bound_is_a_400_text_too_long(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze", json=_text_payload("x" * 50_001, cv_full_data)
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "text_too_long"}}
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [(code, http_status(code)) for code in FETCHER_ERROR_CODES],
+)
+def test_fetcher_error_codes_are_mapped_to_the_architecture_statuses(
+    code: ErrorCode,
+    status: int,
+    settings: Settings,
+    cv_full_data: dict[str, Any],
+    offer_demo_url: str,
+) -> None:
+    fetcher = FakeFetcher(error=AppError(code))
+
+    response = _client(settings, fetcher=fetcher).post(
+        "/offer/analyze", json=_url_payload(offer_demo_url, cv_full_data)
+    )
+
+    assert response.status_code == status
+    assert response.json() == {"error": {"code": code.value}}
+
+
+def test_a_missing_key_is_a_503_model_not_configured(
+    settings: Settings, cv_full_data: dict[str, Any], offer_demo_text: str
+) -> None:
+    response = _client(settings, model=UnconfiguredChatModel()).post(
+        "/offer/analyze", json=_text_payload(offer_demo_text, cv_full_data)
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"error": {"code": "model_not_configured"}}
+
+
+def test_an_unexpected_exception_is_a_500_internal_without_its_message(
+    settings: Settings, cv_full_data: dict[str, Any], offer_demo_url: str
+) -> None:
+    class ExplodingFetcher:
+        name: Literal["fake"] = "fake"
+
+        async def fetch(self, url: str) -> FetchedPage:
+            del url
+            raise RuntimeError("boom-should-not-leak")
+
+    response = _client(
+        settings,
+        fetcher=ExplodingFetcher(),
+        raise_server_exceptions=False,
+    ).post("/offer/analyze", json=_url_payload(offer_demo_url, cv_full_data))
+
+    assert response.status_code == 500
+    assert response.json() == {"error": {"code": "internal"}}
+    assert "boom-should-not-leak" not in response.text
