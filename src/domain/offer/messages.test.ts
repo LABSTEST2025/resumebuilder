@@ -29,9 +29,19 @@ describe("offer error messages", () => {
     );
   });
 
+  it("falls back to the generic analysis failure for protocol-level codes", () => {
+    // UX §6.3 has no row for these two codes; they must never be shown raw.
+    expect(OFFER_ERROR_MESSAGES.invalid_request).toEqual(
+      OFFER_ERROR_MESSAGES.model_unreachable,
+    );
+    expect(OFFER_ERROR_MESSAGES.text_empty).toEqual(OFFER_ERROR_MESSAGES.model_unreachable);
+    expect(OFFER_ERROR_MESSAGES.invalid_request.title).not.toBe("Requête invalide");
+    expect(OFFER_ERROR_MESSAGES.text_empty.title).not.toBe("Texte vide");
+  });
+
   it("interpolates the pasted text length", () => {
     expect(textTooLongMessage(51_000)).toBe(
-      "Le texte dépasse 50 000 caractères (51000). Raccourcissez-le avant l'analyse.",
+      "Le texte dépasse 50 000 caractères (51 000). Raccourcissez-le avant l'analyse.",
     );
   });
 });
