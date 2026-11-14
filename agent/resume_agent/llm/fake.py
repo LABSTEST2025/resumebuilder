@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any, Final
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
@@ -54,14 +54,10 @@ _SECTION_TITLES: Final[dict[str, str]] = {
     "mots-cles": "keywords",
 }
 _TOOL_CALL_ID: Final[str] = "call-fake-1"
-_SURFACE_MARKERS: Final[tuple[str, ...]] = (
-    "createsurface",
-    "updatecomponents",
-    "updatedatamodel",
-    "beginrendering",
-    "surfaceupdate",
-    "a2ui_operations",
-)
+_MATCH_SURFACE_PREFIX: Final[str] = "match-"
+_PROPOSAL_SURFACE_PREFIX: Final[str] = "proposal-"
+_MATCH_COMPONENT: Final[str] = "MatchCard"
+_PROPOSAL_COMPONENT: Final[str] = "ProposalCard"
 
 
 def _message_text(message: BaseMessage) -> str:
@@ -264,16 +260,51 @@ def _decode_json(text: str) -> Any:
         return None
 
 
+def _walk_json(value: Any) -> Iterator[Any]:
+    yield value
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from _walk_json(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _walk_json(child)
+
+
+def _surface_kind(decoded: Any) -> str | None:
+    """Classify an A2UI result by surface id prefix or card component name (§4.7).
+
+    The id prefix wins when both signals are present; a card component name is the
+    fallback for surfaces that do not follow the `match-`/`proposal-` convention.
+    """
+    component_kind: str | None = None
+    for node in _walk_json(decoded):
+        if not isinstance(node, dict):
+            continue
+        surface_id = node.get("surfaceId")
+        if isinstance(surface_id, str):
+            if surface_id.startswith(_MATCH_SURFACE_PREFIX):
+                return "match"
+            if surface_id.startswith(_PROPOSAL_SURFACE_PREFIX):
+                return "proposal"
+        if component_kind is None:
+            component = node.get("component")
+            if component == _MATCH_COMPONENT:
+                component_kind = "match"
+            elif component == _PROPOSAL_COMPONENT:
+                component_kind = "proposal"
+    return component_kind
+
+
 def _final_text(tool_content: str) -> str:
     decoded = _decode_json(tool_content)
     if decoded is None:
         return tool_content
-    serialized = json.dumps(decoded, ensure_ascii=False).lower()
-    if not any(marker in serialized for marker in _SURFACE_MARKERS):
-        return tool_content
-    if "match" in serialized:
+    kind = _surface_kind(decoded)
+    if kind == "match":
         return FINAL_MATCH_TEXT
-    return FINAL_PROPOSAL_TEXT
+    if kind == "proposal":
+        return FINAL_PROPOSAL_TEXT
+    return tool_content
 
 
 class FakeChatModel(BaseChatModel):

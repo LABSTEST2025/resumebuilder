@@ -263,6 +263,76 @@ def test_proposal_surface_returns_the_proposal_sentence() -> None:
     assert _content(response) == FINAL_PROPOSAL_TEXT
 
 
+def test_proposal_surface_with_match_text_still_returns_the_proposal_sentence() -> None:
+    surface = json.dumps(
+        {
+            "updateComponents": {
+                "surfaceId": "proposal-123",
+                "components": [
+                    {
+                        "id": "root",
+                        "component": "ProposalCard",
+                        "before": "Expérience matching",
+                        "after": "Expérience de matching",
+                    }
+                ],
+            }
+        },
+        ensure_ascii=False,
+    )
+    response = FakeChatModel().invoke(_tool_message(surface))
+    assert _content(response) == FINAL_PROPOSAL_TEXT
+
+
+def test_wrapped_a2ui_operations_are_classified_by_surface_id() -> None:
+    surface = json.dumps(
+        {
+            "a2ui_operations": [
+                {
+                    "version": "v0.9",
+                    "createSurface": {"surfaceId": "match-abc", "catalogId": "catalog"},
+                },
+                {
+                    "version": "v0.9",
+                    "updateComponents": {
+                        "surfaceId": "match-abc",
+                        "components": [{"id": "root", "component": "Column"}],
+                    },
+                },
+            ]
+        },
+        ensure_ascii=False,
+    )
+    response = FakeChatModel().invoke(_tool_message(surface))
+    assert _content(response) == FINAL_MATCH_TEXT
+
+
+@pytest.mark.parametrize(
+    ("component", "expected"),
+    [("MatchCard", FINAL_MATCH_TEXT), ("ProposalCard", FINAL_PROPOSAL_TEXT)],
+)
+def test_card_component_name_classifies_a_non_conventional_surface_id(
+    component: str, expected: str
+) -> None:
+    surface = json.dumps(
+        {
+            "updateComponents": {
+                "surfaceId": "surface-1",
+                "components": [{"id": "root", "component": component}],
+            }
+        },
+        ensure_ascii=False,
+    )
+    response = FakeChatModel().invoke(_tool_message(surface))
+    assert _content(response) == expected
+
+
+def test_json_text_that_is_not_a_surface_is_returned_verbatim() -> None:
+    text = json.dumps({"message": "Aucun match trouvé."}, ensure_ascii=False)
+    response = FakeChatModel().invoke(_tool_message(text))
+    assert _content(response) == text
+
+
 def test_bind_tools_returns_the_same_model() -> None:
     model = FakeChatModel()
     assert model.bind_tools([]) is model
