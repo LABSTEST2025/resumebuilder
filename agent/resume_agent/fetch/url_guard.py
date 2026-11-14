@@ -67,6 +67,8 @@ def is_ip_allowed(ip: IPAddress, policy: GuardPolicy) -> bool:
         return True
     if ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         return False
+    if isinstance(ip, IPv6Address) and ip.is_site_local:
+        return False
     return ip.is_global
 
 

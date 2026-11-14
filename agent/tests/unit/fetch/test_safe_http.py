@@ -13,6 +13,7 @@ from resume_agent.domain.errors import AppError, ErrorCode
 from resume_agent.fetch import safe_http as safe_http_module
 from resume_agent.fetch.safe_http import (
     ByteBudget,
+    GuardedNetworkBackend,
     Limits,
     SafeHttpClient,
 )
@@ -337,3 +338,35 @@ def test_default_limits_match_the_specification() -> None:
     assert limits.total_timeout_s == 20.0
     assert limits.max_body_bytes == 5 * 1024 * 1024
     assert limits.max_redirects == 5
+
+
+def test_the_client_exposes_the_policy_of_its_backend() -> None:
+    backend = GuardedNetworkBackend(PUBLIC)
+    client = SafeHttpClient(GuardPolicy(allow_localhost=True), backend=backend)
+
+    assert client.policy == PUBLIC
+
+
+async def test_the_validated_address_is_forgotten_after_connecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_dns(monkeypatch, {"example.test": ["93.184.216.34"]})
+    backend = GuardedNetworkBackend(PUBLIC, backend=SequenceBackend([_raw(200, b"ok")]))
+
+    await backend.validate("example.test", 80)
+    assert ("example.test", 80) in backend._validated
+
+    await backend.connect_tcp("example.test", 80)
+
+    assert backend._validated == {}
+
+
+async def test_connect_without_a_previous_validation_leaves_no_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_dns(monkeypatch, {"example.test": ["93.184.216.34"]})
+    backend = GuardedNetworkBackend(PUBLIC, backend=SequenceBackend([_raw(200, b"ok")]))
+
+    await backend.connect_tcp("example.test", 80)
+
+    assert backend._validated == {}

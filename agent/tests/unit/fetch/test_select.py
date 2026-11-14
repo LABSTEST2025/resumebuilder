@@ -12,8 +12,8 @@ from resume_agent.fetch.safe_http import SafeHttpClient
 from resume_agent.fetch.url_guard import GuardPolicy
 
 
-def _http() -> SafeHttpClient:
-    return SafeHttpClient(GuardPolicy())
+def _http(policy: GuardPolicy | None = None) -> SafeHttpClient:
+    return SafeHttpClient(policy if policy is not None else GuardPolicy())
 
 
 def test_without_a_key_crawl4ai_is_selected_and_firecrawl_is_never_built(
@@ -95,6 +95,20 @@ def test_the_localhost_option_is_forwarded_to_crawl4ai(
     monkeypatch.setattr(select_module, "Crawl4AIFetcher", SpyCrawl4AI)
     settings = Settings(offer_fetch_allow_localhost=True)
 
-    select_module.select_fetcher(settings, http=_http())
+    select_module.select_fetcher(settings, http=_http(GuardPolicy(allow_localhost=True)))
 
     assert built == [GuardPolicy(allow_localhost=True)]
+
+
+@pytest.mark.parametrize(
+    ("settings_allows_localhost", "client_allows_localhost"),
+    [(True, False), (False, True)],
+)
+def test_a_mismatched_http_policy_is_refused(
+    settings_allows_localhost: bool, client_allows_localhost: bool
+) -> None:
+    settings = Settings(offer_fetch_allow_localhost=settings_allows_localhost)
+    http = _http(GuardPolicy(allow_localhost=client_allows_localhost))
+
+    with pytest.raises(ValueError, match="SafeHttpClient policy"):
+        select_module.select_fetcher(settings, http=http)

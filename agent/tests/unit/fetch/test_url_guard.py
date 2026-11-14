@@ -120,6 +120,7 @@ def test_public_addresses_are_allowed(value: str) -> None:
         "fc00::1",
         "fd00::1",
         "fdff:ffff::1",
+        "fec0::1",
         "fe80::1",
         "febf::1",
         "2001:db8::1",
