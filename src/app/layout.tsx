@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
+import "@copilotkit/react-core/v2/styles.css";
+
+import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,7 +17,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <body>
+        {/* CopilotKit creates random ids while rendering: no static prerender. */}
+        <Suspense fallback={null}>
+          <Providers>{children}</Providers>
+        </Suspense>
+      </body>
     </html>
   );
 }
