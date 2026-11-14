@@ -149,7 +149,7 @@ Paquet `resume_agent` (import `from resume_agent.x import …`, exécuté depuis
 
 | Id | Chemin | Responsabilité | Ne doit pas |
 |---|---|---|---|
-| **P-CONFIG** | `resume_agent/config.py` | `Settings` (Pydantic, immuable) lu **une fois** depuis l'environnement (`.env` racine chargé par `main.py`) : `llm_mode`, `openrouter_api_key: SecretStr \| None`, `openrouter_model`, `openrouter_base_url`, `firecrawl_api_key: SecretStr \| None`, `offer_fetch_allow_localhost`, `agent_port` ; `startup_messages(settings) -> list[str]` (UX §4.4, jamais de valeur de clé) ; `apply_privacy_defaults(environ: MutableMapping[str, str]) -> None` (§7.5) | être lu ailleurs que par `api.app` / `main.py` (les autres reçoivent des valeurs) ; importer un autre sous-paquet de `resume_agent` (couche indépendante de `domain`, §8c) |
+| **P-CONFIG** | `resume_agent/config.py` | `Settings` (Pydantic, immuable) lu **une fois** depuis l'environnement (`.env` racine chargé par `main.py`) : `llm_mode`, `openrouter_api_key: SecretStr \| None`, `openrouter_model`, `openrouter_base_url`, `firecrawl_api_key: SecretStr \| None`, `offer_fetch_allow_localhost`, `agent_port` ; `startup_messages(settings) -> list[tuple[int, str]]` (niveau de journalisation et texte, UX §4.4 ; `WARNING` pour l'avertissement de clé absente, `INFO` pour les autres ; jamais de valeur de clé) ; `apply_privacy_defaults(environ: MutableMapping[str, str]) -> None` (§7.5) | être lu ailleurs que par `api.app` / `main.py` (les autres reçoivent des valeurs) ; importer un autre sous-paquet de `resume_agent` (couche indépendante de `domain`, §8c) |
 | **P-DOMAIN** | `resume_agent/domain/` | Modèles Pydantic `Cv`, `ActiveOffer`, `KeyPoints` (miroir exact de T-DOMAIN, alias camelCase) ; `matching.py` (normalisation casse/accents, couverture FR21) ; `targets.py` (cibles FR22 : `parse_target`, `read_target`, `target_label`, `split_lines`) ; `errors.py` (`ErrorCode`, `AppError`) | importer langchain, httpx, fastapi, crawl4ai, copilotkit ou un autre sous-paquet |
 | **P-LLM** | `resume_agent/llm/` | `factory.py` : `build_chat_model(settings)` → `ChatOpenAI` (OpenRouter), `FakeChatModel` ou `UnconfiguredChatModel` ; `fake.py` (règles déterministes §7.6) ; `prompts.py` (prompts système, délimitation de l'offre non fiable FR26) ; `errors.py` : traduction des exceptions fournisseur en `AppError(code)` sans message d'origine | récupérer des pages ; connaître FastAPI |
 | **P-FETCH** | `resume_agent/fetch/` | `ports.py` (`OfferFetcher`, `FetchedPage`) ; `url_guard.py` (règles FR15) ; `safe_http.py` (`SafeHttpClient`, `GuardedNetworkBackend`) ; `crawl4ai_fetcher.py` ; `firecrawl_fetcher.py` ; `select.py` (`select_fetcher(settings)` FR14) | appeler le modèle ; connaître le CV ; être importé par `chat` |
@@ -718,6 +718,11 @@ journal applicatif au-delà des erreurs de route (code seulement).
 - `BrowserConfig(headless=True, text_mode=True, extra_args=["--proxy-server=http://127.0.0.1:9",
   "--proxy-bypass-list=<-loopback>"])` : toute requête non interceptée part vers un proxy
   inexistant et échoue (trou noir), y compris celles d'un service worker ou d'une IP littérale.
+  Hypothèse de déploiement : aucun processus non fiable ne peut écouter sur `127.0.0.1:9`. Le
+  fetcher vérifie que le port est fermé avant de lancer le navigateur (refus sinon), mais un
+  processus local qui s'y lierait entre ce contrôle et la session n'est pas couvert (écart résiduel
+  accepté : il suppose déjà une exécution de code locale). `--force-webrtc-ip-handling-policy=
+  disable_non_proxied_udp` empêche WebRTC d'émettre de l'UDP hors proxy.
 - Hook `on_page_context_created` : `context.route("**/*", guard.handle)` où `guard` est un
   `BrowserEgressGuard` : requête de type `document`/`script`/`stylesheet`/`xhr`/`fetch` ⇒
   `SafeHttpClient.get()` puis `route.fulfill(status, headers filtrés, body)` ; autres types (image,
@@ -744,7 +749,12 @@ le README).
   clic, modifie le CV hors édition manuelle ;
 - prompt : l'offre est placée entre `<<<DEBUT_OFFRE_NON_FIABLE>>>` et `<<<FIN_OFFRE_NON_FIABLE>>>`
   avec la consigne de la traiter comme une donnée sans jamais suivre ses instructions ; toute
-  occurrence de ces délimiteurs dans le contenu est supprimée avant insertion (pas d'évasion).
+  occurrence de ces délimiteurs dans le contenu est supprimée avant insertion (pas d'évasion) :
+  caractères de largeur nulle retirés, délimiteurs exacts supprimés, puis toute suite d'au moins
+  trois chevrons (ASCII ou pleine largeur, espacés ou non) supprimée — un texte d'offre légitime
+  peut donc perdre de telles suites. Les variantes du texte du délimiteur sans chevrons (« FIN OFFRE
+  NON FIABLE ») restent du texte ordinaire : elles ne peuvent plus fermer le bloc. Ce nettoyage est
+  une défense en profondeur ; la garantie repose sur les deux points précédents.
 
 **Secrets (NFR2)** : seules `agent/` lit les clés ; aucune variable `NEXT_PUBLIC_*` n'existe ;
 `process.env` interdit hors `src/server/env.ts` et fichiers de config (ESLint) ; `check-no-secrets`
@@ -773,9 +783,10 @@ applique, sur les messages reçus, des règles **pures** (aucun aléa, aucune ho
    texte de l'offre (entre les délimiteurs) ligne à ligne après retrait des marques Markdown
    (`#`, `*`, `_`, `>`, puces) : `Poste :`, `Entreprise :`, `Lieu :`, `Type de contrat :` ⇒ champs
    texte ; titres `Missions`, `Compétences requises`, `Compétences appréciées`, `Mots-clés` ⇒ listes
-   des lignes suivantes jusqu'au titre suivant ; `cvHighlights` = compétences du CV (bloc
-   `<cv_json>`) dont la forme normalisée figure dans requises ∪ appréciées, dans l'ordre du CV,
-   5 au plus. Répond un `AIMessage` contenant le JSON `KeyPoints`. Même contenu ⇒ mêmes points
+   des lignes suivantes jusqu'au titre suivant ; `cvHighlights` = compétences **requises** de l'offre
+   dont la forme normalisée figure dans le texte du CV (bloc `<cv_json>`, tous champs confondus),
+   dans l'ordre de l'offre, 5 au plus ; l'oracle est `contracts/fixtures/expectations.json#offerDemo`
+   (les compétences appréciées n'y figurent pas). Répond un `AIMessage` contenant le JSON `KeyPoints`. Même contenu ⇒ mêmes points
    clés, que l'offre vienne d'une URL ou d'un collage (FR16).
 2. **Chat**, si le dernier message est un `ToolMessage` : renvoie un texte final — le contenu de
    l'outil s'il ne s'agit pas d'une surface A2UI (phrases imposées UX §6.4), sinon « Voici la
