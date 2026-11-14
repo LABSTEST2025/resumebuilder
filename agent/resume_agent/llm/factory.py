@@ -17,7 +17,7 @@ from langchain_openai import ChatOpenAI
 from resume_agent.config import FAKE_MODEL_MESSAGE, Settings
 from resume_agent.domain.errors import AppError, ErrorCode
 from resume_agent.llm.errors import (
-    PROVIDER_ERRORS,
+    MODEL_CALL_ERRORS,
     translate_model_errors,
     translate_model_errors_async,
 )
@@ -85,7 +85,7 @@ class OpenRouterChatModel(ChatOpenAI):
             run_manager=run_manager,
             **kwargs,
         )
-        return translate_model_errors(operation)
+        return translate_model_errors(operation, MODEL_CALL_ERRORS)
 
     async def _agenerate(
         self,
@@ -101,7 +101,7 @@ class OpenRouterChatModel(ChatOpenAI):
             run_manager=run_manager,
             **kwargs,
         )
-        return await translate_model_errors_async(operation)
+        return await translate_model_errors_async(operation, MODEL_CALL_ERRORS)
 
     def _stream(
         self,
@@ -125,7 +125,7 @@ class OpenRouterChatModel(ChatOpenAI):
                 run_manager=run_manager,
                 **kwargs,
             )
-        except PROVIDER_ERRORS:
+        except MODEL_CALL_ERRORS:
             failure = AppError(ErrorCode.MODEL_UNREACHABLE)
         if failure is not None:
             raise failure from None
@@ -147,7 +147,7 @@ class OpenRouterChatModel(ChatOpenAI):
                 **kwargs,
             ):
                 yield chunk
-        except PROVIDER_ERRORS:
+        except MODEL_CALL_ERRORS:
             failure = AppError(ErrorCode.MODEL_UNREACHABLE)
         if failure is not None:
             raise failure from None

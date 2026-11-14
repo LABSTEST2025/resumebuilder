@@ -74,15 +74,75 @@ async def test_successful_async_operation_returns_its_value() -> None:
     assert await translate_model_errors_async(operation) == "ok"
 
 
-def _build_openrouter_model() -> OpenRouterChatModel:
+class _FakeRawResponse:
+    """Minimal `with_raw_response` result: `parse()` returns the provider body verbatim."""
+
+    def __init__(self, body: object) -> None:
+        self._body = body
+
+    def parse(self) -> object:
+        return self._body
+
+
+class _FakeCompletions:
+    """Stand-in for the sync `chat.completions` resource, so no network is touched."""
+
+    def __init__(self, body: object) -> None:
+        self._body = body
+
+    @property
+    def with_raw_response(self) -> _FakeCompletions:
+        return self
+
+    def create(self, **kwargs: object) -> _FakeRawResponse:
+        del kwargs
+        return _FakeRawResponse(self._body)
+
+
+def _build_openrouter_model(*, client: object | None = None) -> OpenRouterChatModel:
     return OpenRouterChatModel(
         model="lumen/model",
         base_url="http://provider.test/v1",
         api_key=SECRET,
         timeout=60,
         max_retries=1,
+        client=client,
         model_kwargs={"parallel_tool_calls": False},
     )
+
+
+def test_generate_translates_malformed_response_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider error inside a 200 body is a plain `ValueError` (OpenRouter, NFR2)."""
+
+    def malformed(self: ChatOpenAI, response: object, generation_info: object = None) -> NoReturn:
+        del self, response, generation_info
+        raise ValueError(f"Provider error body: invalid key {SECRET}")
+
+    monkeypatch.setattr(ChatOpenAI, "_create_chat_result", malformed)
+    with pytest.raises(AppError) as error:
+        _build_openrouter_model(client=_FakeCompletions({})).invoke("Bonjour")
+    _assert_no_leak(error.value)
+
+
+def _raise_malformed_response_while_streaming(
+    self: ChatOpenAI,
+    *args: object,
+    **kwargs: object,
+) -> Iterator[ChatGenerationChunk]:
+    del self, args, kwargs
+    yield from ()
+    raise ValueError(f"Unexpected non-JSON response: {SECRET}")
+
+
+def test_stream_translates_malformed_response_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ChatOpenAI, "_stream", _raise_malformed_response_while_streaming)
+    with pytest.raises(AppError) as error:
+        list(_build_openrouter_model().stream("Bonjour"))
+    _assert_no_leak(error.value)
 
 
 def test_generate_translates_openai_errors(monkeypatch: pytest.MonkeyPatch) -> None:

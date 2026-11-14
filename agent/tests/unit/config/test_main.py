@@ -3,6 +3,8 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 MAIN = Path(__file__).resolve().parents[3] / "main.py"
 
 # Modules whose import must happen after the privacy defaults are applied.
@@ -48,6 +50,27 @@ def _keyword(call: ast.Call, name: str) -> ast.keyword:
     return keywords[0]
 
 
+def _uvicorn_run_calls(tree: ast.Module) -> list[ast.Call]:
+    """Return every ``uvicorn.run(...)`` call, whatever its nesting level."""
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _dotted_name(node.func) == "uvicorn.run"
+    ]
+
+
+def _assert_every_uvicorn_run_binds_loopback(tree: ast.Module) -> None:
+    """Fail if any ``uvicorn.run(...)`` call binds to a public host."""
+    calls = _uvicorn_run_calls(tree)
+    assert calls, "expected at least one uvicorn.run() call"
+    for call in calls:
+        host = _keyword(call, "host").value
+        assert isinstance(host, ast.Constant)
+        assert host.value == "127.0.0.1", (
+            f"uvicorn.run() at line {call.lineno} must bind to 127.0.0.1"
+        )
+
+
 def _import_lines(tree: ast.Module) -> list[tuple[str, int]]:
     """Return ``(module, line)`` for every import statement in the module."""
     imports: list[tuple[str, int]] = []
@@ -71,10 +94,21 @@ def test_main_has_no_default_values() -> None:
 
 
 def test_main_binds_uvicorn_to_loopback() -> None:
-    call = _top_level_call(_tree(), "uvicorn.run")
-    host = _keyword(call, "host").value
-    assert isinstance(host, ast.Constant)
-    assert host.value == "127.0.0.1"
+    _assert_every_uvicorn_run_binds_loopback(_tree())
+
+
+def test_nested_uvicorn_run_on_a_public_host_is_rejected(tmp_path: Path) -> None:
+    """A second server hidden in a nested scope must not escape the loopback check."""
+    source = MAIN.read_text(encoding="utf-8")
+    source += (
+        "\n\ndef _start_extra_server() -> None:\n"
+        '    uvicorn.run(None, host="0.0.0.0", port=settings.agent_port)\n'
+    )
+    scratch = tmp_path / "main.py"
+    scratch.write_text(source, encoding="utf-8")
+
+    with pytest.raises(AssertionError, match=r"127\.0\.0\.1"):
+        _assert_every_uvicorn_run_binds_loopback(ast.parse(scratch.read_text(encoding="utf-8")))
 
 
 def test_main_runs_uvicorn_on_the_configured_port() -> None:
