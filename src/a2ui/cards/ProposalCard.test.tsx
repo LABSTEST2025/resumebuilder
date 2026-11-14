@@ -18,6 +18,8 @@ function storeWithSummary(summary: string): AppStore {
 }
 
 interface ProposalOverrides {
+  target?: string;
+  targetLabel?: string;
   kind?: string;
   before?: string;
   after?: string;
@@ -30,8 +32,8 @@ function renderCard(store: AppStore, overrides: ProposalOverrides = {}) {
     <AppStoreProvider store={store}>
       <ProposalCard
         proposalId="proposal-1"
-        target="summary"
-        targetLabel="Résumé"
+        target={overrides.target ?? "summary"}
+        targetLabel={overrides.targetLabel ?? "Résumé"}
         kind={overrides.kind ?? "text"}
         before={overrides.before ?? "Ancien résumé"}
         after={overrides.after ?? "Nouveau résumé"}
@@ -54,6 +56,18 @@ describe("ProposalCard — pending", () => {
       screen.getByRole("button", { name: "Refuser la proposition : Résumé" }),
     ).toBeEnabled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("derives the target label from the CV target, not from the agent payload", () => {
+    renderCard(storeWithSummary("Ancien résumé"), {
+      targetLabel: "Libellé fourni par l'agent",
+    });
+
+    expect(screen.getByText("Résumé")).toBeInTheDocument();
+    expect(screen.queryByText("Libellé fourni par l'agent")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Accepter la proposition : Résumé" }),
+    ).toBeEnabled();
   });
 });
 
@@ -143,13 +157,13 @@ describe("ProposalCard — content rendering", () => {
     expect(screen.getAllByText("(vide)")).toHaveLength(2);
   });
 
-  it("renders list content as bullet lists", () => {
+  it("renders list content from the applied text, not from a divergent line payload", () => {
     renderCard(storeWithSummary("Ancien résumé"), {
       kind: "list",
-      before: "",
-      after: "",
-      beforeLines: ["Un", "Deux"],
-      afterLines: ["Trois"],
+      before: "Un\nDeux",
+      after: "Trois\nQuatre",
+      beforeLines: ["Ancien contenu non appliqué"],
+      afterLines: ["Nouveau contenu non appliqué"],
     });
 
     const lists = screen.getAllByRole("list");
@@ -168,7 +182,9 @@ describe("ProposalCard — content rendering", () => {
       within(afterList)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Trois"]);
+    ).toEqual(["Trois", "Quatre"]);
+    expect(screen.queryByText("Ancien contenu non appliqué")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nouveau contenu non appliqué")).not.toBeInTheDocument();
   });
 
   it("falls back to a neutral paragraph for an unexpected kind", () => {

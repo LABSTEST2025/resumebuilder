@@ -13,6 +13,7 @@
     "install:agent": "cd agent && uv sync --frozen && uv run --frozen python -m playwright install chromium"
   },
   "dependencies": {
+    "@a2ui/web_core": "0.15.0",
     "@ag-ui/client": "^1.0.2",
     "@copilotkit/a2ui-renderer": "^1.87.1",
     "@copilotkit/react-core": "^1.87.1",
