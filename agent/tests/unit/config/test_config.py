@@ -1,5 +1,7 @@
 """Unit tests for the agent configuration."""
 
+import logging
+
 import pytest
 from pydantic import ValidationError
 
@@ -14,6 +16,10 @@ from resume_agent.config import (
     apply_privacy_defaults,
     startup_messages,
 )
+
+
+def _texts(settings: Settings) -> list[str]:
+    return [text for _, text in startup_messages(settings)]
 
 
 def test_from_env_reads_the_expected_values() -> None:
@@ -86,7 +92,7 @@ def test_startup_messages_never_contain_key_values() -> None:
             "FIRECRAWL_API_KEY": "fc-test-key",
         }
     )
-    messages = startup_messages(settings)
+    messages = _texts(settings)
     assert messages
     for message in messages:
         assert "test-openrouter-key" not in message
@@ -95,42 +101,61 @@ def test_startup_messages_never_contain_key_values() -> None:
 
 def test_startup_messages_warn_when_openrouter_key_is_missing() -> None:
     settings = Settings.from_env({"LLM_MODE": "openrouter"})
-    assert WARNING_MISSING_KEY_MESSAGE in startup_messages(settings)
+    assert (logging.WARNING, WARNING_MISSING_KEY_MESSAGE) in startup_messages(settings)
+
+
+def test_startup_messages_log_the_missing_key_warning_at_warning_level() -> None:
+    settings = Settings.from_env({"LLM_MODE": "openrouter"})
+    levels = [
+        level for level, text in startup_messages(settings) if text == WARNING_MISSING_KEY_MESSAGE
+    ]
+    assert levels == [logging.WARNING]
+
+
+def test_startup_messages_log_every_other_message_at_info_level() -> None:
+    settings = Settings.from_env(
+        {
+            "LLM_MODE": "fake",
+            "FIRECRAWL_API_KEY": "fc-test-key",
+            "OFFER_FETCH_ALLOW_LOCALHOST": "1",
+        }
+    )
+    assert [level for level, _ in startup_messages(settings)] == [logging.INFO] * 3
 
 
 def test_startup_messages_do_not_warn_when_fake_mode_is_active() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    assert WARNING_MISSING_KEY_MESSAGE not in startup_messages(settings)
+    assert WARNING_MISSING_KEY_MESSAGE not in _texts(settings)
 
 
 def test_startup_messages_report_crawl4ai_when_firecrawl_is_absent() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    assert FETCHER_CRAWL4AI_MESSAGE in startup_messages(settings)
+    assert FETCHER_CRAWL4AI_MESSAGE in _texts(settings)
 
 
 def test_startup_messages_report_firecrawl_when_firecrawl_is_present() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake", "FIRECRAWL_API_KEY": "fc-test-key"})
-    assert FETCHER_FIRECRAWL_MESSAGE in startup_messages(settings)
+    assert FETCHER_FIRECRAWL_MESSAGE in _texts(settings)
 
 
 def test_startup_messages_report_the_fake_model() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    assert FAKE_MODEL_MESSAGE in startup_messages(settings)
+    assert FAKE_MODEL_MESSAGE in _texts(settings)
 
 
 def test_startup_messages_report_the_localhost_option() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake", "OFFER_FETCH_ALLOW_LOCALHOST": "1"})
-    assert LOCALHOST_MESSAGE in startup_messages(settings)
+    assert LOCALHOST_MESSAGE in _texts(settings)
 
 
 def test_startup_messages_do_not_report_localhost_by_default() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    assert LOCALHOST_MESSAGE not in startup_messages(settings)
+    assert LOCALHOST_MESSAGE not in _texts(settings)
 
 
 def test_startup_messages_for_openrouter_without_a_key() -> None:
     settings = Settings.from_env({"LLM_MODE": "openrouter"})
-    assert startup_messages(settings) == [
+    assert _texts(settings) == [
         WARNING_MISSING_KEY_MESSAGE,
         FETCHER_CRAWL4AI_MESSAGE,
     ]
@@ -138,7 +163,7 @@ def test_startup_messages_for_openrouter_without_a_key() -> None:
 
 def test_startup_messages_for_fake_without_a_key() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    assert startup_messages(settings) == [
+    assert _texts(settings) == [
         FETCHER_CRAWL4AI_MESSAGE,
         FAKE_MODEL_MESSAGE,
     ]
@@ -153,7 +178,7 @@ def test_startup_messages_for_openrouter_with_keys_and_localhost() -> None:
             "OFFER_FETCH_ALLOW_LOCALHOST": "1",
         }
     )
-    assert startup_messages(settings) == [
+    assert _texts(settings) == [
         FETCHER_FIRECRAWL_MESSAGE,
         LOCALHOST_MESSAGE,
     ]
@@ -167,7 +192,7 @@ def test_startup_messages_for_fake_with_firecrawl_and_localhost() -> None:
             "OFFER_FETCH_ALLOW_LOCALHOST": "1",
         }
     )
-    assert startup_messages(settings) == [
+    assert _texts(settings) == [
         FETCHER_FIRECRAWL_MESSAGE,
         FAKE_MODEL_MESSAGE,
         LOCALHOST_MESSAGE,

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, MutableMapping
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr
+
+type StartupMessage = tuple[int, str]
 
 PRIVACY_DEFAULTS: Final[Mapping[str, str]] = {
     "COPILOTKIT_TELEMETRY_DISABLED": "true",
@@ -74,17 +77,21 @@ def apply_privacy_defaults(environ: MutableMapping[str, str]) -> None:
         environ.setdefault(key, value)
 
 
-def startup_messages(settings: Settings) -> list[str]:
-    """Return the French startup messages, never containing a secret value."""
-    messages: list[str] = []
+def startup_messages(settings: Settings) -> list[StartupMessage]:
+    """Return the French startup messages with their level, never containing a secret value.
+
+    The missing-key message is a warning: an operator filtering on WARNING must not
+    miss it, while the other messages stay informational.
+    """
+    messages: list[StartupMessage] = []
     if settings.llm_mode != "fake" and not settings.openrouter_api_key:
-        messages.append(WARNING_MISSING_KEY_MESSAGE)
+        messages.append((logging.WARNING, WARNING_MISSING_KEY_MESSAGE))
     if settings.firecrawl_api_key:
-        messages.append(FETCHER_FIRECRAWL_MESSAGE)
+        messages.append((logging.INFO, FETCHER_FIRECRAWL_MESSAGE))
     else:
-        messages.append(FETCHER_CRAWL4AI_MESSAGE)
+        messages.append((logging.INFO, FETCHER_CRAWL4AI_MESSAGE))
     if settings.llm_mode == "fake":
-        messages.append(FAKE_MODEL_MESSAGE)
+        messages.append((logging.INFO, FAKE_MODEL_MESSAGE))
     if settings.offer_fetch_allow_localhost:
-        messages.append(LOCALHOST_MESSAGE)
+        messages.append((logging.INFO, LOCALHOST_MESSAGE))
     return messages

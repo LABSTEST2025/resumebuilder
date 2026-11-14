@@ -315,14 +315,14 @@ describe("createAppStore — storage failures", () => {
     expect(store.getState().persistence.status).toBe("error");
   });
 
-  it("treats a throwing read as corrupt and still starts empty", () => {
+  it("treats a throwing read as absent and still starts empty", () => {
     const storage = fakeStorage();
     storage.failReads = true;
     const store = hydratedStore(storage);
 
     expect(store.getState().hydrated).toBe(true);
     expect(store.getState().cv.personal.fullName).toBe("");
-    expect(store.getState().persistence.corruptOnLoad).toBe(true);
+    expect(store.getState().persistence.corruptOnLoad).toBe(false);
   });
 });
 

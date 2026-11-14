@@ -6,6 +6,12 @@ export interface StatusTextProps {
   tone?: StatusTone;
   /** Decorative glyph; defaults to a dot. The text alone carries the status. */
   icon?: ReactNode;
+  /**
+   * Announce the text as a polite live region. Keep the default for the save,
+   * export and loading indicators; set `false` for static labels (for example
+   * coverage rows) so screen readers are not flooded with announcements.
+   */
+  live?: boolean;
   children: ReactNode;
   className?: string;
 }
@@ -21,6 +27,7 @@ const TONE_CLASSES: Record<StatusTone, string> = {
 export function StatusText({
   tone = "muted",
   icon = "●",
+  live = true,
   children,
   className,
 }: StatusTextProps) {
@@ -29,7 +36,7 @@ export function StatusText({
     .join(" ");
 
   return (
-    <span role="status" className={classes}>
+    <span role={live ? "status" : undefined} className={classes}>
       {icon != null ? <span aria-hidden="true">{icon}</span> : null}
       <span>{children}</span>
     </span>

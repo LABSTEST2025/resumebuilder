@@ -100,14 +100,14 @@ describe("persisted envelope", () => {
     expect(loadPersisted(storage)).toEqual({ kind: "corrupt" });
   });
 
-  it("reports a throwing storage as corrupt", () => {
+  it("treats a throwing storage as absent", () => {
     const storage: StorageLike = {
       getItem() {
-        throw new Error("denied");
+        throw new DOMException("Access denied", "SecurityError");
       },
       setItem() {},
     };
-    expect(loadPersisted(storage)).toEqual({ kind: "corrupt" });
+    expect(loadPersisted(storage)).toEqual({ kind: "absent" });
   });
 
   it("writes {schemaVersion, cv, offer} under atelier-cv/v1", () => {
