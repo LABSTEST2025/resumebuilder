@@ -7,6 +7,7 @@ import {
 import { handle } from "hono/vercel";
 
 import { getEnv } from "@/server/env";
+import { SAME_ORIGIN_CORS, SAME_ORIGIN_HOOKS } from "@/server/http/same-origin";
 
 /**
  * CopilotKit runtime, self-hosted in Next.js (architecture §4.4). It only
@@ -23,7 +24,15 @@ const runtime = new CopilotRuntime({
   a2ui: { injectA2UITool: false },
 });
 
-const app = createCopilotEndpoint({ runtime, basePath: "/api/copilotkit" });
+// Only the local same-origin application may drive the agent: the runtime's
+// default wildcard CORS and content-type-agnostic parsing would otherwise let
+// any visited page use the user's model key (architecture §7.4).
+const app = createCopilotEndpoint({
+  runtime,
+  basePath: "/api/copilotkit",
+  cors: SAME_ORIGIN_CORS,
+  hooks: SAME_ORIGIN_HOOKS,
+});
 
 export const GET = handle(app);
 export const POST = handle(app);

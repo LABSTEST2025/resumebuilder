@@ -16,6 +16,13 @@ const INVALID_TARGET_TEXT =
 const EXPECTED_SUMMARY =
   "Profil ciblé pour le poste de Développeur·se full-stack React / Python : React, TypeScript, Python.";
 
+/** Match card summary, computed from the shared coverage expectations. */
+const fullCoverage = expectations.coverage.find((entry) => entry.cvFixture === "cv-full.json");
+if (fullCoverage === undefined) {
+  throw new Error("contracts/fixtures/expectations.json must contain the cv-full coverage case");
+}
+const MATCH_SUMMARY = `${fullCoverage.coveredCount} / ${fullCoverage.requiredCount} compétences requises couvertes`;
+
 interface ActiveOfferFixture {
   id: string;
   source: { kind: "url"; url: string };
@@ -107,7 +114,7 @@ test("compares, proposes, accepts and refuses from the assistant", async ({ page
   await expect(
     page.getByRole("heading", { level: 3, name: "Correspondance avec l'offre" }),
   ).toBeVisible();
-  await expect(page.getByText("3 / 5 compétences requises couvertes")).toBeVisible();
+  await expect(page.getByText(MATCH_SUMMARY)).toBeVisible();
 
   await sendMessage(page, "Proposer une accroche adaptée");
   await expect(proposalCards(page)).toHaveCount(1);
