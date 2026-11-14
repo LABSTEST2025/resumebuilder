@@ -30,9 +30,16 @@ agent.stderr.on("data", (chunk) => {
   logStream.write(chunk);
 });
 
+// The Next.js server never needs the model or crawler keys (only the agent reads them, architecture
+// §7.1): it gets a copy of the environment without them, so the e2e canary cannot leak through Next.
+const AGENT_ONLY_SECRETS = new Set(["OPENROUTER_API_KEY", "FIRECRAWL_API_KEY"]);
+const nextEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !AGENT_ONLY_SECRETS.has(name)),
+);
+
 const next = spawn("node_modules/.bin/next", ["start", "-H", "127.0.0.1", "-p", nextPort], {
   cwd: root,
-  env: process.env,
+  env: nextEnv,
   stdio: ["ignore", "inherit", "inherit"],
 });
 

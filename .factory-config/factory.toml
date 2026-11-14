@@ -16,7 +16,7 @@ lease_minutes = 120         # une tâche réclamée depuis plus longtemps est re
 # barrière : les agents tournent sous votre compte et peuvent lire vos fichiers ; préférez des clés
 # dédiées avec un plafond de dépense.
 # secret_env = ["*_API_KEY", "*_TOKEN", "*_SECRET", "*_PASSWORD", "AWS_*"]
-rate_limit_pause_minutes = 15   # quota/limite du fournisseur : tâche rendue sans perdre d'essai, puis pause
+rate_limit_pause_minutes = 15   # quota/limite du fournisseur sans heure de reprise annoncée : durée de la pause du provider
 # Checks mécaniques : les capteurs sont DÉFINIS DANS LE PROJET (ruff, eslint, pyright, tsc, pytest,
 # vitest, semgrep, dependency-cruiser, jscpd…, orchestrés par lefthook ou un Makefile) ; la factory
 # ne connaît que les commandes. Le superviseur commite avec --no-verify : les hooks git du projet ne
@@ -64,10 +64,17 @@ suppressions = "review"
 # en cache partagé (~/.cache/ms-playwright) : rapide une fois installés.
 post_worktree = """
 set -e
-if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; fi
+if [ -f package-lock.json ]; then npm ci --prefer-offline --no-audit --no-fund --loglevel=error; fi
 if [ -f agent/uv.lock ]; then (cd agent && uv sync --frozen -q && uv run --frozen python -m playwright install chromium >/dev/null); fi
 if [ -x node_modules/.bin/playwright ]; then npx playwright install chromium >/dev/null; fi
 """
+# Ressources (machine : 2 vCPU, 7,7 Go, sans swap ; OOM répétés les 13-14/11 avec installations et checks
+# simultanés). Un `tsc --noEmit` du projet prend ~1,9 Go, un `npm ci` ~1,5 Go.
+max_parallel_installs = 1   # post_worktree en même temps (worktrees des tâches et intégration)
+max_parallel_checks = 1     # checks, integration_checks, final_checks en même temps
+post_worktree_inputs = ["package-lock.json", "agent/uv.lock"]   # l'intégration ne réinstalle que s'ils changent
+port_base = 20000           # FACTORY_PORT_BASE = port_base + port_span × FACTORY_SLOT (e2e/ports.ts s'en sert)
+port_span = 100
 # Worktree d'une tâche supprimé dès son merge (place disque : node_modules, .venv…). Sa branche reste :
 # une phase renvoyée par `factory revise` retrouve un worktree neuf. true : les garder pour inspection.
 keep_merged_worktrees = false
@@ -131,53 +138,24 @@ required_markers = ["verification", "import-rules"]   # sections vérifiées par
 
 # Commandes des CLI d'agents. Le prompt est envoyé sur stdin, le répertoire courant
 # est le worktree de la tâche. Vérifiez les options selon votre version de CLI.
-# Agents : opencode (non interactif). --standalone : serveur privé par appel ; son répertoire de travail
-# vient de $PWD, que le superviseur fixe sur le worktree de la tâche. --auto : permissions approuvées
-# sauf refus explicite. Le prompt arrive sur stdin.
+# Agents : opencode V2 avec l'adaptateur de la factory (`adapter = "opencode"`) : avant chaque appel, la
+# factory écrit .factory/opencode/<rôle>/opencode.json (agent factory-<rôle>, skills du rôle seulement,
+# lecture/écriture de .env et outil `question` refusés) et ajoute `--standalone --agent factory-<rôle>`.
+# roles.*.skills est la seule source de la répartition des skills.
 # Modèles : Opus 5.5 via l'abonnement Claude (claude-agent) pour tout sauf le code ; DeepSeek V4.1 Flash
 # via OpenRouter pour le coder. Identifiants stockés par opencode / Claude Code, pas dans l'environnement.
-#
-# Skills par rôle : opencode n'a pas d'option équivalente à --plugin-dir (skills_flag). Les skills sont
-# commités dans .opencode/skills/ et chaque rôle a son agent opencode (--agent factory-<rôle>, défini
-# dans opencode.json) dont les permissions `skill` n'autorisent que les skills du rôle : les autres,
-# y compris les skills globaux de la machine, lui sont cachés. Répartition (celle de software-factory) :
-#   ux-designer : ux-mockups, frontend-design
-#   architect   : clean-architecture, domain-driven-design-distilled, release-it, designing-data-intensive-applications
-#   coder       : frontend-design, a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it
-#   reviewer    : a-philosophy-of-software-design, refactoring, working-effectively-with-legacy-code, release-it, clean-architecture
-#   security-auditor : security-audit ; analyst, pm, planner : aucun
-# opencode.json refuse aussi la lecture de .env et l'outil `question` (personne pour répondre).
-[providers.opencode-analyst]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-analyst", "-m", "claude-agent/opus"]
+# resume_args : un agent sorti sans fichier résultat est relancé une fois dans sa session (FE-017).
+[providers.opencode-opus]
+command = ["opencode", "run", "--auto", "-m", "claude-agent/opus"]
 env_allow = ["OPENCODE_*"]
+adapter = "opencode"
+resume_args = ["--continue"]
 
-[providers.opencode-pm]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-pm", "-m", "claude-agent/opus"]
+[providers.opencode-deepseek]
+command = ["opencode", "run", "--auto", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
 env_allow = ["OPENCODE_*"]
-
-[providers.opencode-ux-designer]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-ux-designer", "-m", "claude-agent/opus"]
-env_allow = ["OPENCODE_*"]
-
-[providers.opencode-architect]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-architect", "-m", "claude-agent/opus"]
-env_allow = ["OPENCODE_*"]
-
-[providers.opencode-planner]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-planner", "-m", "claude-agent/opus"]
-env_allow = ["OPENCODE_*"]
-
-[providers.opencode-coder]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-coder", "-m", "openrouter/deepseek/deepseek-v4.1-flash-1017"]
-env_allow = ["OPENCODE_*"]
-
-[providers.opencode-reviewer]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-reviewer", "-m", "claude-agent/opus"]
-env_allow = ["OPENCODE_*"]
-
-[providers.opencode-security-auditor]
-command = ["opencode", "run", "--standalone", "--auto", "--agent", "factory-security-auditor", "-m", "claude-agent/opus"]
-env_allow = ["OPENCODE_*"]
+adapter = "opencode"
+resume_args = ["--continue"]
 
 [providers.claude]
 command = ["claude", "-p", "--permission-mode", "auto"]
@@ -206,50 +184,54 @@ env_allow = ["OPENAI_*", "CODEX_*"]
 [roles.analyst]
 kind = "doer"
 works_on = ["analysis"]
-provider = "opencode-analyst"
+provider = "opencode-opus"
 contract = "contracts/analyst.md"
 timeout_minutes = 45
 
 [roles.pm]
 kind = "doer"
 works_on = ["prd"]
-provider = "opencode-pm"
+provider = "opencode-opus"
 contract = "contracts/pm.md"
 timeout_minutes = 45
 
 [roles.ux-designer]
 kind = "doer"
 works_on = ["ux"]
-provider = "opencode-ux-designer"
+provider = "opencode-opus"
 contract = "contracts/ux-designer.md"
+skills = ["skills/ux-mockups", "skills/frontend-design"]
 timeout_minutes = 60
 
 [roles.architect]
 kind = "doer"
 works_on = ["architecture"]
-provider = "opencode-architect"
+provider = "opencode-opus"
 contract = "contracts/architect.md"
+skills = ["skills/clean-architecture", "skills/domain-driven-design-distilled", "skills/release-it", "skills/designing-data-intensive-applications"]
 timeout_minutes = 60
 
 [roles.planner]
 kind = "doer"
 works_on = ["plan"]
-provider = "opencode-planner"
+provider = "opencode-opus"
 contract = "contracts/planner.md"
 timeout_minutes = 60
 
 [roles.coder]
 kind = "doer"
 works_on = ["code"]
-provider = "opencode-coder"
+provider = "opencode-deepseek"
 contract = "contracts/coder.md"
+skills = ["skills/frontend-design", "skills/a-philosophy-of-software-design", "skills/refactoring", "skills/working-effectively-with-legacy-code", "skills/release-it"]
 timeout_minutes = 90
 
 [roles.reviewer]
 kind = "reviewer"
 works_on = ["analysis", "prd", "ux", "architecture", "plan", "code"]
-provider = "opencode-reviewer"          # mettre "codex" pour un relecteur d'un autre fournisseur que le doer
+provider = "opencode-opus"
 contract = "contracts/reviewer.md"
+skills = ["skills/a-philosophy-of-software-design", "skills/refactoring", "skills/working-effectively-with-legacy-code", "skills/release-it", "skills/clean-architecture"]
 timeout_minutes = 45
 # Outils de revue lancés par le superviseur AVANT la revue, par type de tâche ; leur sortie est
 # montrée au reviewer, qui confirme ou écarte chaque remarque ({base} = branche d'intégration).
@@ -260,8 +242,9 @@ timeout_minutes = 45
 [roles.security-auditor]       # posture d'attaquant ; ne relit que les tâches marquées sensibles par le plan
 kind = "reviewer"
 works_on = ["code"]
-provider = "opencode-security-auditor"            # un autre provider donne un autre regard
+provider = "opencode-opus"
 contract = "contracts/security-auditor.md"
+skills = ["skills/security-audit"]
 timeout_minutes = 60
 
 # Audit de sécurité final : une fois tout mergé et les checks finaux au vert, le rôle `role` lance le
@@ -283,8 +266,8 @@ timeout_minutes = 240
 # inputs_env_allow = ["OPENROUTER_API_KEY"]
 # Contrôle du rapport par le superviseur ({out} : dossier du rapport, {config} : config figée du run).
 validate = [
-  "node /home/hermes/coding/resumeBuilder/.opencode/skills/security-audit/validate-findings.cjs {out}/findings.json",
-  "node /home/hermes/coding/resumeBuilder/.opencode/skills/security-audit/validate-coverage-ledger.cjs {out}/coverage-ledger.json",
+  "node {config}/skills/security-audit/validate-findings.cjs {out}/findings.json",
+  "node {config}/skills/security-audit/validate-coverage-ledger.cjs {out}/coverage-ledger.json",
 ]
 
 # Chaîne de revue par type de tâche (défaut : tous les reviewers du type, dans l'ordre). Le code n'est

@@ -15,9 +15,9 @@ module.exports = {
       comment:
         "Le domaine est partagé par le client, le serveur et les tests : il ne dépend que de `zod` → passez les données en paramètre au lieu d'importer le store, React ou Next.",
       from: { path: "^src/domain", pathNot: "\\.test\\.(ts|tsx)$" },
-      // Everything except the domain itself and zod: internal modules outside
-      // src/domain, npm packages, Node built-ins and assets.
-      to: { path: "^(?!src/domain($|/)|zod($|/))" },
+      // Everything except the domain itself and the zod package (resolved as node_modules/zod/…):
+      // internal modules outside src/domain, other npm packages, Node built-ins and assets.
+      to: { path: "^(?!src/domain($|/)|(node_modules/)?zod($|/))" },
     },
     {
       name: "state-no-ui",

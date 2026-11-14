@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Static fixture server for the e2e suite. It listens on 127.0.0.1 only, on PORT (4010 + E2E_PORT_OFFSET,
-// set by playwright.config.ts through e2e/ports.ts).
+// Static fixture server for the e2e suite. It listens on 127.0.0.1 only, on PORT (chosen by
+// e2e/ports.ts and set by playwright.config.ts; 4010 when run by hand).
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
