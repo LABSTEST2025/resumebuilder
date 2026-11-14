@@ -1,0 +1,37 @@
+import type { ReactNode } from "react";
+
+export type StatusTone = "ok" | "danger" | "muted" | "warn";
+
+export interface StatusTextProps {
+  tone?: StatusTone;
+  /** Decorative glyph; defaults to a dot. The text alone carries the status. */
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}
+
+const TONE_CLASSES: Record<StatusTone, string> = {
+  ok: "text-ok",
+  danger: "text-danger",
+  muted: "text-ink-muted",
+  warn: "text-warn",
+};
+
+/** Short colour + icon + text status; announced politely (UX §4.0, §7.5). */
+export function StatusText({
+  tone = "muted",
+  icon = "●",
+  children,
+  className,
+}: StatusTextProps) {
+  const classes = ["inline-flex items-center gap-1 text-xs", TONE_CLASSES[tone], className]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <span role="status" className={classes}>
+      {icon != null ? <span aria-hidden="true">{icon}</span> : null}
+      <span>{children}</span>
+    </span>
+  );
+}
