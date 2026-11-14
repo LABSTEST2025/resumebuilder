@@ -1,0 +1,40 @@
+[
+  {
+    "id": "root",
+    "component": "MatchCard",
+    "heading": "Correspondance avec l'offre",
+    "subtitle": { "path": "/subtitle" },
+    "summary": { "path": "/summary" },
+    "coveredCount": { "path": "/coveredCount" },
+    "requiredCount": { "path": "/requiredCount" },
+    "requiredList": "required-list",
+    "preferredList": "preferred-list",
+    "footer": "Couverte : le terme apparaît dans votre CV. Calculée sur votre CV au moment de la demande."
+  },
+  {
+    "id": "required-list",
+    "component": "CoverageList",
+    "heading": "Compétences requises",
+    "emptyText": "Aucune compétence requise identifiée.",
+    "items": { "componentId": "required-row", "path": "/required" }
+  },
+  {
+    "id": "required-row",
+    "component": "CoverageRow",
+    "label": { "path": "label" },
+    "status": { "path": "status" }
+  },
+  {
+    "id": "preferred-list",
+    "component": "CoverageList",
+    "heading": "Compétences appréciées",
+    "emptyText": "Aucune compétence appréciée identifiée.",
+    "items": { "componentId": "preferred-row", "path": "/preferred" }
+  },
+  {
+    "id": "preferred-row",
+    "component": "CoverageRow",
+    "label": { "path": "label" },
+    "status": { "path": "status" }
+  }
+]
