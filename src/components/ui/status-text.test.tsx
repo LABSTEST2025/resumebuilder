@@ -24,4 +24,11 @@ describe("StatusText", () => {
     rerender(<StatusText icon={null}>Sans icône</StatusText>);
     expect(screen.getByRole("status").querySelector('[aria-hidden="true"]')).toBeNull();
   });
+
+  it("does not announce a static label when live is false", () => {
+    render(<StatusText live={false}>Couverte</StatusText>);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Couverte")).toBeInTheDocument();
+  });
 });

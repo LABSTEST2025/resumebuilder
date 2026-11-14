@@ -59,7 +59,9 @@ export type LoadResult =
  * Reads and validates the persisted envelope. Absent storage or key means
  * "first run" (empty CV, no banner). Invalid JSON, a different schema version
  * or a Zod failure means "corrupt" (empty CV, null offer, S0.corrupt banner).
- * A throwing storage is treated as corrupt: nothing readable can be recovered.
+ * A throwing read (denied storage, SecurityError) is treated as absent: the
+ * storage is unavailable, not the data unreadable, so no corrupt banner is
+ * shown. The first edit still surfaces S0.save-error if writing also fails.
  */
 export function loadPersisted(storage: StorageLike | null): LoadResult {
   if (storage === null) {
@@ -70,7 +72,7 @@ export function loadPersisted(storage: StorageLike | null): LoadResult {
   try {
     raw = storage.getItem(PERSISTENCE_KEY);
   } catch {
-    return { kind: "corrupt" };
+    return { kind: "absent" };
   }
 
   if (raw === null) {

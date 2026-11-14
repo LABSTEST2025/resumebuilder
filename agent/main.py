@@ -19,7 +19,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 settings = Settings.from_env(os.environ)
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-for message in startup_messages(settings):
-    logging.info(message)
+for level, message in startup_messages(settings):
+    logging.log(level, message)
 
 uvicorn.run(create_app(settings), host="127.0.0.1", port=settings.agent_port)
