@@ -303,6 +303,52 @@ describe("CvEditor", () => {
     expect(summary).not.toHaveClass("bg-highlight");
   });
 
+  it("keeps the highlight timer running when the CV changes during the two seconds", () => {
+    vi.useFakeTimers();
+    const { store } = renderEditor(makeCv({ summary: "Avant" }));
+    const summary = screen.getByLabelText("Résumé / accroche");
+
+    act(() => {
+      store.dispatch({
+        type: "proposal/accept",
+        proposal: {
+          proposalId: "proposal-1",
+          target: "summary",
+          before: "Avant",
+          after: "Après",
+        },
+      });
+    });
+    expect(summary).toHaveClass("bg-highlight");
+
+    // Typing in the highlighted field right after accepting must not cancel
+    // the 2 s timer (UX §4.1.3 S1.after-accept, FR23).
+    act(() => {
+      store.dispatch({ type: "cv/setSummary", value: "Après, retouché" });
+    });
+    expect(summary).toHaveValue("Après, retouché");
+    expect(summary).toHaveClass("bg-highlight");
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(summary).not.toHaveClass("bg-highlight");
+  });
+
+  it("changes the live region even when two consecutive announcements are identical", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const add = screen.getByRole("button", { name: "Ajouter une expérience" });
+
+    await user.click(add);
+    const firstAnnouncement = announcer().textContent;
+    expect(firstAnnouncement).toContain("Expérience ajoutée.");
+
+    await user.click(add);
+    expect(announcer()).toHaveTextContent("Expérience ajoutée.");
+    expect(announcer().textContent).not.toBe(firstAnnouncement);
+  });
+
   it("focuses each section heading from the « Aller à » navigation", async () => {
     const user = userEvent.setup();
     renderEditor();

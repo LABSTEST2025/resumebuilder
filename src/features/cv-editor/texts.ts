@@ -124,7 +124,15 @@ export const REPEATABLE_SECTION_TEXTS: Record<RepeatableSection, RepeatableSecti
   },
 };
 
-/** Announcement after an accepted proposal (UX J10.2, §4.1.2). */
+/**
+ * Announcement after an accepted proposal.
+ *
+ * UX is inconsistent: J10.2 says « Proposition acceptée : Résumé mis à jour. »
+ * while §4.1.2 and the cv.html mockup say « Résumé mis à jour par une
+ * proposition acceptée. ». The J10.2 form is kept because it composes with the
+ * target label (Titre, Compétences, Projet…) instead of naming only the summary;
+ * the acceptance task must use this wording.
+ */
 export function acceptedAnnouncement(label: string): string {
   return `Proposition acceptée : ${label} mis à jour.`;
 }

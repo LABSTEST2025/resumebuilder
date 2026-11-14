@@ -36,6 +36,9 @@ import {
  */
 const INITIAL_MAX_YEAR = 2030;
 
+/** Duration of the post-acceptance highlight (UX §4.1.3 `S1.after-accept`, FR23). */
+const HIGHLIGHT_MS = 2000;
+
 const subscribeToNothing = () => () => {};
 const getClientMaxYear = () => new Date().getFullYear() + 5;
 const getServerMaxYear = () => INITIAL_MAX_YEAR;
@@ -64,6 +67,17 @@ type PendingFocus =
 interface ConfirmingEntry {
   section: RepeatableSection;
   id: string;
+}
+
+/**
+ * Announced text plus a sequence number rendered (hidden) inside the live
+ * region. Two identical consecutive announcements would otherwise be a no-op
+ * state update and leave the DOM untouched, so screen readers would not read
+ * the second one; the sequence makes every announcement a DOM change.
+ */
+interface Announcement {
+  text: string;
+  sequence: number;
 }
 
 function entryKey(section: RepeatableSection, id: string): string {
@@ -134,13 +148,25 @@ export function CvEditor() {
     getClientMaxYear,
     getServerMaxYear,
   );
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState<Announcement>({ text: "", sequence: 0 });
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const [confirming, setConfirming] = useState<ConfirmingEntry | null>(null);
   const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
 
   const entryElements = useRef(new Map<string, HTMLDivElement>());
   const lastNonce = useRef<number | null>(lastAccepted?.nonce ?? null);
+  const highlightTimer = useRef<number | null>(null);
+  // Latest CV for the acceptance effect, which must not re-run when the CV
+  // changes during the 2 s highlight.
+  const cvRef = useRef(cv);
+
+  useEffect(() => {
+    cvRef.current = cv;
+  }, [cv]);
+
+  const announce = useCallback((text: string) => {
+    setAnnouncement((previous) => ({ text, sequence: previous.sequence + 1 }));
+  }, []);
 
   const registerEntry = useCallback(
     (section: RepeatableSection, id: string, element: HTMLDivElement | null) => {
@@ -157,7 +183,7 @@ export function CvEditor() {
   function handleAdd(section: RepeatableSection): void {
     const id = newId();
     dispatch({ type: "cv/addEntry", section, id });
-    setAnnouncement(REPEATABLE_SECTION_TEXTS[section].added);
+    announce(REPEATABLE_SECTION_TEXTS[section].added);
     setPendingFocus({ kind: "firstField", section, entryId: id });
   }
 
@@ -168,7 +194,7 @@ export function CvEditor() {
 
     dispatch({ type: "cv/removeEntry", section, id });
     setConfirming(null);
-    setAnnouncement(REMOVED_ANNOUNCEMENT);
+    announce(REMOVED_ANNOUNCEMENT);
     setPendingFocus(
       next === undefined
         ? { kind: "add", section }
@@ -192,9 +218,7 @@ export function CvEditor() {
     }
 
     dispatch({ type: "cv/moveEntry", section, id, direction });
-    setAnnouncement(
-      REPEATABLE_SECTION_TEXTS[section].moved(targetIndex + 1, entries.length),
-    );
+    announce(REPEATABLE_SECTION_TEXTS[section].moved(targetIndex + 1, entries.length));
     setPendingFocus({ kind: "move", section, entryId: id, direction });
   }
 
@@ -252,6 +276,8 @@ export function CvEditor() {
     }
   }, [pendingFocus, cv]);
 
+  // Tie the highlight to the acceptance event only: a CV edit during the 2 s
+  // must neither cancel the timer nor restart it (UX §4.1.3 `S1.after-accept`).
   useEffect(() => {
     if (lastAccepted === null || lastAccepted.nonce === lastNonce.current) {
       return;
@@ -259,12 +285,26 @@ export function CvEditor() {
     lastNonce.current = lastAccepted.nonce;
     setHighlightedTarget(lastAccepted.target);
 
-    const target = readTarget(cv, lastAccepted.target);
-    setAnnouncement(acceptedAnnouncement(target?.label ?? "CV"));
+    const target = readTarget(cvRef.current, lastAccepted.target);
+    announce(acceptedAnnouncement(target?.label ?? "CV"));
 
-    const timer = window.setTimeout(() => setHighlightedTarget(null), 2000);
-    return () => window.clearTimeout(timer);
-  }, [lastAccepted, cv]);
+    if (highlightTimer.current !== null) {
+      window.clearTimeout(highlightTimer.current);
+    }
+    highlightTimer.current = window.setTimeout(() => {
+      highlightTimer.current = null;
+      setHighlightedTarget(null);
+    }, HIGHLIGHT_MS);
+  }, [lastAccepted, announce]);
+
+  useEffect(
+    () => () => {
+      if (highlightTimer.current !== null) {
+        window.clearTimeout(highlightTimer.current);
+      }
+    },
+    [],
+  );
 
   function focusSection(event: MouseEvent<HTMLAnchorElement>, sectionId: string): void {
     event.preventDefault();
@@ -316,7 +356,8 @@ export function CvEditor() {
         aria-label={EDITOR_ANNOUNCER_LABEL}
         className="sr-only"
       >
-        {announcement}
+        {announcement.text}
+        <span aria-hidden="true">{announcement.sequence}</span>
       </p>
 
       <PersonalSection
