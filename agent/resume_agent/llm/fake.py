@@ -53,7 +53,7 @@ _SECTION_TITLES: Final[dict[str, str]] = {
     "competences appreciees": "preferred_skills",
     "mots-cles": "keywords",
 }
-_TOOL_CALL_ID: Final[str] = "call-fake-1"
+_TOOL_CALL_ID_PREFIX: Final[str] = "call-fake-"
 _MATCH_SURFACE_PREFIX: Final[str] = "match-"
 _PROPOSAL_SURFACE_PREFIX: Final[str] = "proposal-"
 _MATCH_COMPONENT: Final[str] = "MatchCard"
@@ -206,8 +206,8 @@ def _extract_key_points(cv: Cv | None, content: str) -> KeyPoints:
     )
 
 
-def _tool_call(name: str, args: dict[str, Any]) -> AIMessage:
-    call: ToolCall = {"name": name, "args": args, "id": _TOOL_CALL_ID, "type": "tool_call"}
+def _make_tool_call(name: str, args: dict[str, Any], call_id: str) -> AIMessage:
+    call: ToolCall = {"name": name, "args": args, "id": call_id, "type": "tool_call"}
     return AIMessage(content="", tool_calls=[call])
 
 
@@ -311,6 +311,9 @@ class FakeChatModel(BaseChatModel):
     """Rule-based, deterministic chat model: no randomness, clock or network."""
 
     _bound_tools: tuple[Any, ...] = PrivateAttr(default=())
+    # Tool-call ids must be unique per run: CopilotKit merges AG-UI events by id,
+    # so a constant id would overwrite an earlier card in the same thread.
+    _tool_call_count: int = PrivateAttr(default=0)
 
     @property
     def _llm_type(self) -> str:
@@ -360,6 +363,11 @@ class FakeChatModel(BaseChatModel):
         key_points = _extract_key_points(_parse_cv(system_text), _offer_block(system_text) or "")
         return AIMessage(content=key_points.model_dump_json(by_alias=True))
 
+    def _tool_call(self, name: str, args: dict[str, Any]) -> AIMessage:
+        """Build a tool call with a fresh id so several cards can coexist."""
+        self._tool_call_count += 1
+        return _make_tool_call(name, args, f"{_TOOL_CALL_ID_PREFIX}{self._tool_call_count}")
+
     def _chat_response(self, system_text: str, messages: list[BaseMessage]) -> AIMessage:
         user_text = normalize(_last_human_text(messages))
         key_points, _ = _chat_state(system_text)
@@ -369,11 +377,11 @@ class FakeChatModel(BaseChatModel):
         # Actions depend only on the user message and the structured state, never on the
         # offer content: an injected instruction cannot change which tool is called.
         if "compar" in user_text or "correspond" in user_text:
-            return _tool_call("show_cv_offer_match", {})
+            return self._tool_call("show_cv_offer_match", {})
         if any(marker in user_text for marker in ("email", "telephone", "date")):
-            return _tool_call("propose_cv_change", {"target": "email", "new_text": "x"})
+            return self._tool_call("propose_cv_change", {"target": "email", "new_text": "x"})
         if any(marker in user_text for marker in ("accroche", "resume", "profil")):
-            return _tool_call(
+            return self._tool_call(
                 "propose_cv_change",
                 {"target": "summary", "new_text": _summary_text(job_title, required_skills)},
             )
@@ -381,7 +389,7 @@ class FakeChatModel(BaseChatModel):
             experience = _first_non_blank_experience(_parse_cv(system_text))
             if experience is None:
                 return AIMessage(content=HELP_TEXT)
-            return _tool_call(
+            return self._tool_call(
                 "propose_cv_change",
                 {
                     "target": f"experience:{experience.id}",
@@ -389,7 +397,7 @@ class FakeChatModel(BaseChatModel):
                 },
             )
         if "titre" in user_text:
-            return _tool_call(
+            return self._tool_call(
                 "propose_cv_change",
                 {"target": "title", "new_text": job_title or "l'offre"},
             )
