@@ -1,0 +1,14 @@
+[
+  {
+    "id": "root",
+    "component": "ProposalCard",
+    "proposalId": { "path": "/proposalId" },
+    "target": { "path": "/target" },
+    "targetLabel": { "path": "/targetLabel" },
+    "kind": { "path": "/kind" },
+    "before": { "path": "/before" },
+    "after": { "path": "/after" },
+    "beforeLines": { "path": "/beforeLines" },
+    "afterLines": { "path": "/afterLines" }
+  }
+]
