@@ -1,1 +1,110 @@
 @import "tailwindcss";
+
+/* Design tokens — docs/factory/ux.md §8, mirrored from
+   docs/factory/ux/mockups/mockups.css. Every color, font, size, spacing,
+   radius and shadow of the interface comes from here: `src/components/ui`
+   never uses a literal color. */
+@theme {
+  /* Colors (§8.1). The `--color-*` aliases generate the Tailwind utilities
+     (`bg-desk`, `text-ink`, `border-line-strong`, …); the bare names are the
+     token names of the UX spec. */
+  --desk: #e3e7ea;
+  --paper: #ffffff;
+  --ink: #1c2833;
+  --ink-soft: #3a4754;
+  --ink-muted: #5a6672;
+  --line: #c5cdd3;
+  --line-strong: #7d8893;
+  --highlight: #fbe77a;
+  --focus: #1f5fbf;
+  --ok: #24683f;
+  --warn: #8a4b00;
+  --danger: #a3262a;
+  --danger-bg: #fbecec;
+  --info-bg: #eaf0f8;
+
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-highlight: var(--highlight);
+  --color-focus: var(--focus);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-info-bg: var(--info-bg);
+
+  /* Typography (§8.2). */
+  --font-ui: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-cv: "Source Serif 4", Georgia, serif;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 14px;
+  --text-sm--line-height: 1.45;
+  --text-md: 16px;
+  --text-md--line-height: 1.45;
+  --text-lg: 18px;
+  --text-lg--line-height: 1.25;
+  --text-xl: 22px;
+  --text-xl--line-height: 1.25;
+  --lh: 1.45;
+  --lh-title: 1.25;
+  --leading-body: var(--lh);
+  --leading-title: var(--lh-title);
+
+  /* Spacing (§8.3), 4 px grid. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Radii (§8.3). */
+  --radius-1: 4px;
+  --radius-2: 8px;
+
+  /* Shadows (§8.3): the A4 sheet and the assistant drawer only. */
+  --shadow-page: 0 1px 2px rgb(28 40 51 / 0.18), 0 8px 24px rgb(28 40 51 / 0.12);
+  --shadow-2: -8px 0 24px rgb(28 40 51 / 0.22);
+
+  /* Layout dimensions (§8.3). */
+  --topbar-h: 56px;
+  --assistant-w: 360px;
+  --editor-w: 400px;
+  --editor-w-wide: 440px;
+  --offer-max: 720px;
+  --rail-w: 44px;
+  --icon-btn: 32px;
+  --btn-h: 40px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    color: var(--ink);
+    background: var(--paper);
+  }
+
+  /* Focus visible on every interactive element (UX §7.3): 2 px ring in
+     `--focus`, offset by 2 px. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Motion is optional (UX §7.10): no transition nor animation when the user
+     asks for reduced motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}

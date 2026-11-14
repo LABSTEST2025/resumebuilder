@@ -1,4 +1,4 @@
-import { z } from "../../../zod";
+import { z } from "zod";
 
 /** Maximum length of the offer content kept in the active offer (NFR5). */
 export const MAX_OFFER_CONTENT_LENGTH = 50_000;
