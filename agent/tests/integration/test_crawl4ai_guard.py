@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import socket
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from crawl4ai import AsyncWebCrawler, CacheMode, CrawlerRunConfig
 
 from resume_agent.domain.errors import AppError, ErrorCode
 from resume_agent.fetch import crawl4ai_fetcher
@@ -147,3 +150,79 @@ async def test_link_local_is_refused_even_with_the_option(
 
     assert excinfo.value.code is ErrorCode.URL_HOST_NOT_ALLOWED
     assert fixture_server.requests == []
+
+
+async def test_a_redirected_document_resolves_relative_subresources_against_the_final_url(
+    fixture_server: FixtureServer,
+) -> None:
+    fixture_server.routes["/start"] = (
+        302,
+        {"Location": "/nested/final"},
+        b"",
+    )
+    fixture_server.routes["/nested/final"] = _page(
+        '<html><body><h1>Offre redirigee</h1><script src="app.js"></script></body></html>'
+    )
+    fixture_server.routes["/nested/app.js"] = (
+        200,
+        {"Content-Type": "application/javascript"},
+        b"window.loaded = true;",
+    )
+
+    page = await _fetcher(allow_localhost=True).fetch(f"{fixture_server.base_url}/start")
+
+    assert "Offre redirigee" in page.markdown
+    assert page.url == f"{fixture_server.base_url}/nested/final"
+    assert "/nested/app.js" in fixture_server.requests
+    assert "/app.js" not in fixture_server.requests
+
+
+async def test_an_open_black_hole_proxy_port_fails_closed(
+    fixture_server: FixtureServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture_server.routes["/offre"] = _page("<html><body><h1>Offre</h1></body></html>")
+
+    async def handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        del reader
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setattr(crawl4ai_fetcher, "BLACK_HOLE_PORT", port)
+    try:
+        with pytest.raises(AppError) as excinfo:
+            await _fetcher(allow_localhost=True).fetch(f"{fixture_server.base_url}/offre")
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    assert excinfo.value.code is ErrorCode.FETCH_UNREACHABLE
+    assert fixture_server.requests == []
+
+
+async def test_webrtc_cannot_send_udp_to_a_local_stun_server() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.bind(("127.0.0.1", 0))
+        udp.settimeout(1.5)
+        stun_port = udp.getsockname()[1]
+        html = (
+            "<html><body><p>sonde</p><script>"
+            "const pc = new RTCPeerConnection({iceServers: "
+            f"[{{urls: 'stun:127.0.0.1:{stun_port}'}}]}});"
+            "pc.createDataChannel('sonde');"
+            "pc.createOffer().then((offer) => pc.setLocalDescription(offer));"
+            "</script></body></html>"
+        )
+        config = CrawlerRunConfig(
+            cache_mode=CacheMode.BYPASS,
+            process_in_browser=True,
+            delay_before_return_html=1.5,
+            page_timeout=10_000,
+        )
+
+        async with AsyncWebCrawler(config=crawl4ai_fetcher._browser_config()) as crawler:
+            await crawler.arun(url=f"raw:{html}", config=config)
+
+        with pytest.raises(socket.timeout):
+            udp.recvfrom(2048)

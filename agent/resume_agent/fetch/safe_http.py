@@ -83,11 +83,20 @@ class GuardedNetworkBackend(AsyncNetworkBackend):
         self._backend = backend if backend is not None else AnyIOBackend()
         self._validated: dict[tuple[str, int], list[IPAddress]] = {}
 
+    @property
+    def policy(self) -> GuardPolicy:
+        """The policy applied to every resolved address."""
+        return self._policy
+
     async def validate(self, host: str, port: int) -> list[IPAddress]:
         """Resolve and validate `host`, and remember the addresses for the connection."""
         addresses = await resolve_allowed(host, port, self._policy)
         self._validated[(host.lower(), port)] = addresses
         return addresses
+
+    def discard(self, host: str, port: int) -> None:
+        """Forget a validated address list once the request is over."""
+        self._validated.pop((host.lower(), port), None)
 
     async def connect_tcp(
         self,
@@ -98,9 +107,10 @@ class GuardedNetworkBackend(AsyncNetworkBackend):
         socket_options: Iterable[SOCKET_OPTION] | None = None,
     ) -> AsyncNetworkStream:
         key = (host.lower(), port)
-        addresses = self._validated.get(key)
+        addresses = self._validated.pop(key, None)
         if addresses is None:
             addresses = await self.validate(host, port)
+            self._validated.pop(key, None)
         last_error: Exception | None = None
         for address in addresses:
             try:
@@ -153,6 +163,11 @@ class SafeHttpClient:
         else:
             self._backend = GuardedNetworkBackend(policy, backend=backend)
 
+    @property
+    def policy(self) -> GuardPolicy:
+        """The effective policy of the guarded network backend."""
+        return self._backend.policy
+
     async def get(
         self,
         url: str,
@@ -189,17 +204,20 @@ class SafeHttpClient:
             if headers:
                 merged_headers.update(headers)
             request_headers = list(merged_headers.items())
-            async with (
-                httpcore.AsyncConnectionPool(
-                    network_backend=self._backend,
-                    http2=False,
-                    retries=0,
-                ) as pool,
-                pool.stream("GET", current, headers=request_headers) as response,
-            ):
-                body = await self._read_body(response, budget)
-                status = int(response.status)
-                response_headers = _decode_headers(response.headers)
+            try:
+                async with (
+                    httpcore.AsyncConnectionPool(
+                        network_backend=self._backend,
+                        http2=False,
+                        retries=0,
+                    ) as pool,
+                    pool.stream("GET", current, headers=request_headers) as response,
+                ):
+                    body = await self._read_body(response, budget)
+                    status = int(response.status)
+                    response_headers = _decode_headers(response.headers)
+            finally:
+                self._backend.discard(host, port)
             location = response_headers.get("location")
             if status in REDIRECT_STATUSES and location:
                 if redirects >= self._limits.max_redirects:

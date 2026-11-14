@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Mapping
+from html import escape
 from typing import Any, Final, Literal, Protocol
 
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
@@ -19,10 +21,15 @@ PAGE_TIMEOUT_MS: Final[int] = 15_000
 DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024 * 1024
 SUBRESOURCE_TOTAL_BYTES: Final[int] = 10 * 1024 * 1024
 MAX_SUBRESOURCES: Final[int] = 50
-BLACK_HOLE_PROXY: Final[str] = "http://127.0.0.1:9"
+BLACK_HOLE_HOST: Final[str] = "127.0.0.1"
+BLACK_HOLE_PORT: Final[int] = 9
+BLACK_HOLE_PROXY: Final[str] = f"http://{BLACK_HOLE_HOST}:{BLACK_HOLE_PORT}"
+WEBRTC_IP_HANDLING_POLICY: Final[str] = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
 ALLOWED_RESOURCE_TYPES: Final[frozenset[str]] = frozenset(
     {"document", "script", "stylesheet", "xhr", "fetch"}
 )
+HTML_CONTENT_TYPES: Final[frozenset[str]] = frozenset({"text/html", "application/xhtml+xml"})
+_HEAD_TAG: Final[re.Pattern[str]] = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
 EXCLUDED_TAGS: Final[tuple[str, ...]] = ("nav", "footer", "script", "style")
 
 _REQUEST_HEADERS_TO_DROP: Final[frozenset[str]] = frozenset(
@@ -102,6 +109,7 @@ class BrowserEgressGuard:
         self._max_subresources = max_subresources
         self._main_document_seen = False
         self._subresource_count = 0
+        self.routing_unsupported = False
         self.document_error: AppError | None = None
         self.document_url: str | None = None
         self.document_status: int | None = None
@@ -143,10 +151,15 @@ class BrowserEgressGuard:
         if is_main_document:
             self.document_url = response.url
             self.document_status = response.status
+        body = response.body
+        if is_main_document and response.redirects > 0 and _is_html_response(response):
+            # The browser requested the original URL: relative sub-resources
+            # must resolve against the final one, so pin it with <base href>.
+            body = _with_base_href(response)
         await route.fulfill(
             status=response.status,
             headers=_fulfill_headers(response.headers),
-            body=response.body,
+            body=body,
         )
 
 
@@ -175,10 +188,12 @@ def _install_guard(
         del page, kwargs
         route = getattr(context, "route", None)
         if not callable(route):
+            guard.routing_unsupported = True
             raise _RoutingUnsupported
         try:
             await route("**/*", guard.handle)
         except (AttributeError, NotImplementedError) as exc:
+            guard.routing_unsupported = True
             raise _RoutingUnsupported from exc
 
     return hook
@@ -218,6 +233,7 @@ class Crawl4AIFetcher:
             raise AppError(ErrorCode.FETCH_UNREACHABLE) from None
 
     async def _crawl(self, url: str, guard: BrowserEgressGuard) -> FetchedPage:
+        await _assert_black_hole_proxy_is_closed()
         try:
             async with AsyncWebCrawler(config=_browser_config()) as crawler:
                 crawler.crawler_strategy.set_hook("on_page_context_created", _install_guard(guard))
@@ -225,9 +241,15 @@ class Crawl4AIFetcher:
         except AppError:
             raise
         except Exception:
+            if guard.routing_unsupported:
+                raise _RoutingUnsupported from None
             if guard.document_error is not None:
                 raise guard.document_error from None
             raise
+        if guard.routing_unsupported:
+            # Crawl4AI swallows hook exceptions and returns a failed result, so the
+            # flag set by the hook is the only reliable signal (R1).
+            raise _RoutingUnsupported
         if guard.document_error is not None:
             raise guard.document_error
         status = _status_code(result)
@@ -246,12 +268,31 @@ class Crawl4AIFetcher:
         html = _decode_html(response)
         if not html.strip():
             raise AppError(ErrorCode.FETCH_EMPTY)
+        await _assert_black_hole_proxy_is_closed()
         async with AsyncWebCrawler(config=_browser_config()) as crawler:
             result = await crawler.arun(url=f"raw:{html}", config=_run_config())
         markdown = _markdown(result)
         if not markdown.strip():
             raise AppError(ErrorCode.FETCH_EMPTY)
         return FetchedPage(url=response.url or url, markdown=markdown)
+
+
+async def _assert_black_hole_proxy_is_closed() -> None:
+    """Fail closed if something listens on the black-hole proxy port.
+
+    The browser containment assumes that ``127.0.0.1:9`` refuses connections:
+    any local process bound there would receive every un-intercepted request
+    as a proxy and could answer it (NFR4).  A successful TCP connection means
+    the assumption is broken, so the fetch must not start the browser.
+    """
+    try:
+        async with asyncio.timeout(1.0):
+            _, writer = await asyncio.open_connection(BLACK_HOLE_HOST, BLACK_HOLE_PORT)
+    except (OSError, TimeoutError):
+        return
+    writer.close()
+    await writer.wait_closed()
+    raise AppError(ErrorCode.FETCH_UNREACHABLE)
 
 
 def _browser_config() -> Any:
@@ -262,6 +303,9 @@ def _browser_config() -> Any:
         extra_args=[
             f"--proxy-server={BLACK_HOLE_PROXY}",
             "--proxy-bypass-list=<-loopback>",
+            # Chromium's proxy does not cover WebRTC UDP: without this, a page
+            # could send STUN datagrams to internal addresses (NFR4, §7.4).
+            WEBRTC_IP_HANDLING_POLICY,
         ],
     )
 
@@ -289,14 +333,35 @@ def _markdown(result: object) -> str:
     return str(markdown)
 
 
-def _decode_html(response: SafeResponse) -> str:
-    charset = "utf-8"
+def _is_html_response(response: SafeResponse) -> bool:
+    content_type = response.headers.get("content-type", "")
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    return media_type in HTML_CONTENT_TYPES
+
+
+def _charset(response: SafeResponse) -> str:
     content_type = response.headers.get("content-type", "")
     for parameter in content_type.split(";")[1:]:
         name, _, value = parameter.strip().partition("=")
         if name.lower() == "charset" and value:
-            charset = value.strip().strip("\"'")
+            return value.strip().strip("\"'")
+    return "utf-8"
+
+
+def _decode_html(response: SafeResponse) -> str:
     try:
-        return response.body.decode(charset, errors="replace")
+        return response.body.decode(_charset(response), errors="replace")
     except LookupError:
         return response.body.decode("utf-8", errors="replace")
+
+
+def _with_base_href(response: SafeResponse) -> bytes:
+    """Return the HTML body with a ``<base href>`` pinned to the final URL."""
+    html = _decode_html(response)
+    tag = f'<base href="{escape(response.url, quote=True)}">'
+    head = _HEAD_TAG.search(html)
+    html = tag + html if head is None else html[: head.end()] + tag + html[head.end() :]
+    try:
+        return html.encode(_charset(response), errors="replace")
+    except LookupError:
+        return html.encode("utf-8", errors="replace")

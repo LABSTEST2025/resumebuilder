@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -147,10 +148,13 @@ async def test_the_hook_installs_the_guard_on_the_page_context() -> None:
 
 
 async def test_the_hook_reports_missing_route_support() -> None:
-    hook = crawl4ai_fetcher._install_guard(BrowserEgressGuard(NullHttp()))
+    guard = BrowserEgressGuard(NullHttp())
+    hook = crawl4ai_fetcher._install_guard(guard)
 
     with pytest.raises(crawl4ai_fetcher._RoutingUnsupported):
         await hook(object(), object())
+
+    assert guard.routing_unsupported is True
 
 
 async def test_the_hook_reports_a_non_callable_route() -> None:
@@ -313,6 +317,82 @@ async def test_fetch_falls_back_to_raw_html_when_routing_is_unsupported(
     assert FakeCrawler.instances[0].url.startswith("raw:")
 
 
+async def test_fetch_falls_back_when_arun_swallows_the_routing_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Crawl4AI catches hook exceptions, so the fallback must use the guard flag."""
+
+    class SwallowingCrawler(FakeCrawler):
+        async def arun(self, *, url: str, config: object) -> FakeResult:
+            self.url = url
+            self.run_config = config
+            hook = self.hooks.get("on_page_context_created")
+            if hook is not None:
+                try:
+                    await hook(object(), object())
+                except crawl4ai_fetcher._RoutingUnsupported:
+                    return self.result
+            return self.result
+
+    results = [FakeResult(markdown=None), FakeResult(markdown="# Fallback")]
+
+    def factory(*, config: object) -> SwallowingCrawler:
+        return SwallowingCrawler(config=config, result=results.pop(0))
+
+    FakeCrawler.instances.clear()
+    monkeypatch.setattr(crawl4ai_fetcher, "AsyncWebCrawler", factory)
+    response = SafeResponse(
+        url="http://93.184.216.34/final",
+        status=200,
+        headers={"content-type": "text/html; charset=utf-8"},
+        body=b"<html><body><h1>Fallback</h1></body></html>",
+        redirects=0,
+    )
+    http = FakeHttp(response)
+
+    page = await Crawl4AIFetcher(http, GuardPolicy()).fetch("http://93.184.216.34/offre")
+
+    assert page == FetchedPage(url="http://93.184.216.34/final", markdown="# Fallback")
+    assert http.calls == ["http://93.184.216.34/offre"]
+    assert len(FakeCrawler.instances) == 2
+    assert FakeCrawler.instances[1].url.startswith("raw:")
+
+
+async def test_a_listening_black_hole_proxy_port_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        del reader
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+
+    class ExplodingCrawler:
+        def __init__(self, **kwargs: object) -> None:
+            del kwargs
+            raise AssertionError("the browser must not start when the proxy port is open")
+
+    monkeypatch.setattr(crawl4ai_fetcher, "BLACK_HOLE_PORT", port)
+    monkeypatch.setattr(crawl4ai_fetcher, "AsyncWebCrawler", ExplodingCrawler)
+    try:
+        with pytest.raises(AppError) as excinfo:
+            await _fetcher().fetch("http://93.184.216.34/offre")
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    assert excinfo.value.code is ErrorCode.FETCH_UNREACHABLE
+
+
+def test_the_browser_disables_non_proxied_webrtc_udp() -> None:
+    assert (
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+        in crawl4ai_fetcher._browser_config().extra_args
+    )
+
+
 async def test_the_raw_fallback_refuses_an_http_error_status(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -360,3 +440,18 @@ def test_decode_html_falls_back_to_utf8_for_an_unknown_charset() -> None:
     )
 
     assert crawl4ai_fetcher._decode_html(response) == "é"
+
+
+def test_the_base_href_is_prepended_when_there_is_no_head() -> None:
+    response = SafeResponse(
+        url="http://example.test/nested/final",
+        status=200,
+        headers={"content-type": "text/html; charset=iso-8859-1"},
+        body="<p>é</p>".encode("iso-8859-1"),
+        redirects=1,
+    )
+
+    body = crawl4ai_fetcher._with_base_href(response)
+
+    assert body.startswith(b'<base href="http://example.test/nested/final"><p>')
+    assert body.decode("iso-8859-1").endswith("é</p>")

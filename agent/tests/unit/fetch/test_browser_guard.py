@@ -121,6 +121,59 @@ async def test_the_main_document_status_and_final_url_are_recorded() -> None:
     assert guard.document_error is None
 
 
+async def test_a_redirected_main_document_is_pinned_to_the_final_url() -> None:
+    requested = "http://example.test/start"
+    final = "http://example.test/nested/final"
+    body = b"<html><head><title>Offre</title></head><body>Offre</body></html>"
+    http = FakeHttp(
+        {
+            requested: SafeResponse(
+                url=final,
+                status=200,
+                headers={"content-type": "text/html"},
+                body=body,
+                redirects=1,
+            )
+        }
+    )
+    guard = BrowserEgressGuard(http)
+    route = FakeRoute(FakeRequest(requested, "document"))
+
+    await guard.handle(route)
+
+    assert route.aborted is False
+    assert route.fulfilled is not None
+    status, headers, fulfilled = route.fulfilled
+    assert status == 200
+    assert headers == {"content-type": "text/html"}
+    assert fulfilled.startswith(b'<html><head><base href="http://example.test/nested/final">')
+    assert guard.document_url == final
+    assert guard.document_status == 200
+
+
+async def test_a_redirected_non_html_document_is_not_modified() -> None:
+    requested = "http://example.test/start"
+    final = "http://example.test/final.pdf"
+    body = b"%PDF-1.7"
+    http = FakeHttp(
+        {
+            requested: SafeResponse(
+                url=final,
+                status=200,
+                headers={"content-type": "application/pdf"},
+                body=body,
+                redirects=1,
+            )
+        }
+    )
+    guard = BrowserEgressGuard(http)
+    route = FakeRoute(FakeRequest(requested, "document"))
+
+    await guard.handle(route)
+
+    assert route.fulfilled == (200, {"content-type": "application/pdf"}, body)
+
+
 async def test_a_document_error_is_kept_and_the_request_aborted() -> None:
     url = "http://169.254.169.254/"
     error = AppError(ErrorCode.URL_HOST_NOT_ALLOWED)
