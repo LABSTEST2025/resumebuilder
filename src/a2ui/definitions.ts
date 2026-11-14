@@ -1,3 +1,6 @@
+// `ChildListSchema` is the protocol v0.9 schema. The renderer only re-exports
+// the v1.0 variant (`ChildListSchemaV1`), so this package is declared as a
+// direct dependency pinned to the renderer's own version (finding #51).
 import { ChildListSchema } from "@a2ui/web_core/v0_9";
 import { DynamicStringListSchema, DynamicStringSchema } from "@copilotkit/a2ui-renderer";
 import { z } from "zod";

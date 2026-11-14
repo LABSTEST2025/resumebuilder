@@ -1,6 +1,6 @@
 "use client";
 
-import { createCatalog } from "@copilotkit/a2ui-renderer";
+import { basicCatalog, createCatalog, filterCatalog } from "@copilotkit/a2ui-renderer";
 
 import { CoverageList } from "./cards/CoverageList";
 import { CoverageRow } from "./cards/CoverageRow";
@@ -10,11 +10,17 @@ import { CATALOG_ID } from "./catalog-id";
 import { catalogDefinitions } from "./definitions";
 
 /**
- * A2UI catalog used by the assistant (architecture §4.7). The basic catalog
- * supplies `Column` and `List`; the four cards below are the fixed shapes the
- * agent is allowed to render.
+ * Basic layout components the fixed cards rely on. Everything else from the
+ * basic catalog is deliberately left out: Image, Video and AudioPlayer load
+ * arbitrary URLs, and Button/TextField/CheckBox dispatch A2UI actions to the
+ * agent. The cards only need containers, so registering anything more would
+ * add reachable components the surfaces never use (finding #54).
  */
-export const catalog = createCatalog(
+const LAYOUT_COMPONENTS = new Set(["Column", "List"]);
+
+const layoutCatalog = filterCatalog(basicCatalog, (name) => LAYOUT_COMPONENTS.has(name));
+
+const cardsCatalog = createCatalog(
   catalogDefinitions,
   {
     MatchCard: ({ props, children }) => (
@@ -56,5 +62,16 @@ export const catalog = createCatalog(
       />
     ),
   },
-  { catalogId: CATALOG_ID, includeBasicCatalog: true },
+  { catalogId: CATALOG_ID },
+);
+
+/**
+ * A2UI catalog used by the assistant (architecture §4.7). It is built without
+ * the basic catalog, then `Column` and `List` are added from it. The four cards
+ * below are the fixed shapes the agent is allowed to render.
+ */
+export const catalog = cardsCatalog.withEntries(
+  [...cardsCatalog.components.values(), ...layoutCatalog.components.values()],
+  // Column/List do not call basic functions; leave them out as well.
+  [...cardsCatalog.functions.values()],
 );
