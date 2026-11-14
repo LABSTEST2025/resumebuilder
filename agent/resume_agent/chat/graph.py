@@ -9,6 +9,7 @@ from langchain.agents import AgentState as BaseAgentState
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRequest, dynamic_prompt
 from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
 from resume_agent.chat.state import AgentState, parse_cv, parse_offer
@@ -36,11 +37,19 @@ def _chat_prompt(request: ModelRequest[None]) -> str:
 
 def build_graph(
     model: BaseChatModel,
+    *,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> CompiledStateGraph[BaseAgentState[Any], None, Any, Any]:
-    """Build the chat graph: two read-only tools and the state-derived prompt."""
+    """Build the chat graph: two read-only tools and the state-derived prompt.
+
+    ``checkpointer`` is optional: direct invocations (unit tests) do not need one,
+    while the AG-UI endpoint reads the thread state before each run and therefore
+    passes an in-memory saver (architecture §4.5).
+    """
     return create_agent(
         model=model,
         tools=list(CHAT_TOOLS),
         middleware=[_chat_prompt],
         state_schema=AgentState,
+        checkpointer=checkpointer,
     )

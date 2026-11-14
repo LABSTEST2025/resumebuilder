@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 
 from resume_agent.api.app import create_app
 from resume_agent.config import Settings
+from resume_agent.llm.fake import FakeChatModel
+from tests.fakes import FakeFetcher
 
 
 def _client(settings: Settings) -> TestClient:
@@ -81,13 +83,13 @@ def test_health_reports_fake_and_firecrawl() -> None:
 
 def test_create_app_accepts_injected_dependencies() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    app = create_app(settings, model=object(), fetcher=object())
+    app = create_app(settings, model=FakeChatModel(), fetcher=FakeFetcher())
     response = TestClient(app).get("/health")
     assert response.status_code == 200
     assert response.json()["llmMode"] == "fake"
 
 
-def test_create_app_only_exposes_health() -> None:
+def test_create_app_exposes_health_analysis_and_agui_routes() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
-    app = create_app(settings)
-    assert {route.path for route in app.routes} == {"/health"}
+    app = create_app(settings, model=FakeChatModel(), fetcher=FakeFetcher())
+    assert {route.path for route in app.routes} == {"/", "/health", "/offer/analyze"}
