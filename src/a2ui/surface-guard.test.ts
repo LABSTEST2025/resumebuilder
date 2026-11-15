@@ -37,6 +37,20 @@ describe("isAllowedA2uiActivityContent", () => {
     expect(isAllowedA2uiActivityContent(content({}, "1.0"))).toBe(false);
   });
 
+  it("rejects a createSurface without an explicit v0.9 version", () => {
+    expect(
+      isAllowedA2uiActivityContent({
+        a2ui_operations: [
+          { createSurface: { surfaceId: SURFACE_ID, catalogId: CATALOG_ID } },
+          {
+            version: "v0.9",
+            updateComponents: { surfaceId: SURFACE_ID, components: [] },
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
+
   it("rejects the basic v1.0 catalog even under a v0.9 envelope", () => {
     expect(
       isAllowedA2uiActivityContent(content({ catalogId: BASIC_V1_CATALOG_ID }, "v0.9")),

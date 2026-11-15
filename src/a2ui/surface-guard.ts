@@ -19,7 +19,7 @@ function isAllowedCreateSurface(operation: Record<string, unknown>): boolean {
     return false;
   }
   const version = operation.version;
-  const isV09 = version === undefined || (typeof version === "string" && V09_VERSIONS.has(version));
+  const isV09 = typeof version === "string" && V09_VERSIONS.has(version);
   return isV09 && create.catalogId === CATALOG_ID;
 }
 
