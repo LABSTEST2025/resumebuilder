@@ -8,6 +8,7 @@ import type { MoveDirection } from "../../domain/cv/operations";
 import type { Cv, RepeatableSection, SectionEntryMap } from "../../domain/cv/schema";
 import { useAppDispatch, useAppState } from "../../state/hooks";
 import { EducationSection } from "./education-section";
+import type { EntryRegistration } from "./entry-card";
 import { ExperienceSection } from "./experience-section";
 import { addButtonId, headingId, SECTION_IDS } from "./ids";
 import { LanguageSection } from "./language-section";
@@ -21,8 +22,6 @@ import {
   EDITOR_ANNOUNCER_LABEL,
   EDITOR_ARIA_LABEL,
   JUMP_TO,
-  MOVE_DOWN,
-  MOVE_UP,
   REMOVED_ANNOUNCEMENT,
   REPEATABLE_SECTION_TEXTS,
   SECTION_TITLES,
@@ -153,7 +152,7 @@ export function CvEditor() {
   const [confirming, setConfirming] = useState<ConfirmingEntry | null>(null);
   const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
 
-  const entryElements = useRef(new Map<string, HTMLDivElement>());
+  const entryRegistrations = useRef(new Map<string, EntryRegistration>());
   const lastNonce = useRef<number | null>(lastAccepted?.nonce ?? null);
   const highlightTimer = useRef<number | null>(null);
   // Latest CV for the acceptance effect, which must not re-run when the CV
@@ -169,12 +168,12 @@ export function CvEditor() {
   }, []);
 
   const registerEntry = useCallback(
-    (section: RepeatableSection, id: string, element: HTMLDivElement | null) => {
+    (section: RepeatableSection, id: string, registration: EntryRegistration | null) => {
       const key = entryKey(section, id);
-      if (element === null) {
-        entryElements.current.delete(key);
+      if (registration === null) {
+        entryRegistrations.current.delete(key);
       } else {
-        entryElements.current.set(key, element);
+        entryRegistrations.current.set(key, registration);
       }
     },
     [],
@@ -243,35 +242,23 @@ export function CvEditor() {
       return;
     }
 
-    const container = entryElements.current.get(entryKey(pending.section, pending.entryId));
-    if (container === undefined) {
+    const entry = entryRegistrations.current.get(entryKey(pending.section, pending.entryId));
+    if (entry === undefined) {
       document.getElementById(addButtonId(pending.section))?.focus();
       return;
     }
 
     if (pending.kind === "firstField") {
-      const control = container.querySelector<HTMLElement>("input, textarea, select");
-      control?.focus();
+      entry.container.querySelector<HTMLElement>("input, textarea, select")?.focus();
     } else if (pending.kind === "title") {
-      const title = container.querySelector<HTMLElement>("h3");
-      if (title !== null) {
-        // The RepeatableEntry header is a plain h3: make it programmatically
-        // focusable for this one move (UX J2.5).
-        title.tabIndex = -1;
-        title.focus();
-      }
+      entry.focus.title?.focus();
     } else {
-      const usedPrefix = pending.direction === "up" ? MOVE_UP : MOVE_DOWN;
-      const otherPrefix = pending.direction === "up" ? MOVE_DOWN : MOVE_UP;
-      const used = container.querySelector<HTMLButtonElement>(
-        `button[aria-label^="${usedPrefix} : "]`,
-      );
+      const used = pending.direction === "up" ? entry.focus.moveUp : entry.focus.moveDown;
+      const other = pending.direction === "up" ? entry.focus.moveDown : entry.focus.moveUp;
       if (used !== null && !used.disabled) {
         used.focus();
       } else {
-        container
-          .querySelector<HTMLButtonElement>(`button[aria-label^="${otherPrefix} : "]`)
-          ?.focus();
+        other?.focus();
       }
     }
   }, [pendingFocus, cv]);

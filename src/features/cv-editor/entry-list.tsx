@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { isEntryBlank } from "../../domain/cv/blank";
 import type { RepeatableSection, SectionEntryMap } from "../../domain/cv/schema";
 import type { MoveDirection } from "../../domain/cv/operations";
-import { EntryCard } from "./entry-card";
+import { EntryCard, type EntryRegistration } from "./entry-card";
 
 export interface EntryListProps<S extends RepeatableSection> {
   section: S;
@@ -13,7 +13,7 @@ export interface EntryListProps<S extends RepeatableSection> {
   onRemove: (id: string) => void;
   onMove: (id: string, direction: MoveDirection) => void;
   onConfirmingChange: (id: string, open: boolean) => void;
-  registerEntry: (id: string, element: HTMLDivElement | null) => void;
+  registerEntry: (id: string, registration: EntryRegistration | null) => void;
   children: (entry: SectionEntryMap[S], index: number) => ReactNode;
 }
 
@@ -34,6 +34,7 @@ export function EntryList<S extends RepeatableSection>({
       {entries.map((entry, index) => (
         <EntryCard
           key={entry.id}
+          entryId={entry.id}
           title={title(entry, index)}
           isFirst={index === 0}
           isLast={index === entries.length - 1}
@@ -43,7 +44,7 @@ export function EntryList<S extends RepeatableSection>({
           onRemove={() => onRemove(entry.id)}
           onMoveUp={() => onMove(entry.id, "up")}
           onMoveDown={() => onMove(entry.id, "down")}
-          register={(element) => registerEntry(entry.id, element)}
+          registerEntry={registerEntry}
         >
           {children(entry, index)}
         </EntryCard>
