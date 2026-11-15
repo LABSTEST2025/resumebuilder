@@ -9,7 +9,7 @@ from typing import Any, Final, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from ag_ui.core import RunAgentInput
+from ag_ui.core import RunAgentInput, RunFinishedEvent, RunStartedEvent
 from ag_ui_langgraph import add_langgraph_fastapi_endpoint
 from ag_ui_langgraph.agent import ProcessedEvents
 from copilotkit import LangGraphAGUIAgent
@@ -20,6 +20,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import ValidationError
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from resume_agent.chat.graph import build_graph
 from resume_agent.config import Settings
@@ -38,6 +40,10 @@ JSON_CONTENT_TYPE = "application/json"
 # Same bound as the Next proxy (architecture §4.4): the browser never sends more,
 # and the agent must not buffer an unbounded body before validating it.
 MAX_ANALYZE_BODY_BYTES = 1_500_000
+# An AG-UI run carries the CV, the active offer and the whole message history.
+# 2 MB leaves room for that state while bounding what the agent buffers before
+# RunAgentInput validation (findings #135 and #141).
+MAX_RUN_BODY_BYTES = 2_000_000
 FORBIDDEN_CODE = "forbidden"
 HEALTH_PATH = "/health"
 
@@ -128,6 +134,72 @@ async def _read_limited_body(request: Request) -> bytes:
     return b"".join(chunks)
 
 
+class _BodyTooLarge(Exception):
+    """A streamed request body crossed the configured bound."""
+
+
+async def _read_run_body(receive: Receive, max_bytes: int) -> bytes | None:
+    """Buffer the body up to ``max_bytes``; return ``None`` on client disconnect.
+
+    The AG-UI route sees its body through FastAPI's request parsing, so the
+    bytes read here are replayed to the inner app. Reading the chunks ourselves
+    is what bounds a chunked body that does not declare a ``Content-Length``.
+    """
+    chunks: list[bytes] = []
+    received = 0
+    while True:
+        message: Message = await receive()
+        if message["type"] == "http.disconnect":
+            return None
+        if message["type"] != "http.request":
+            continue
+        chunk = message.get("body", b"")
+        received += len(chunk)
+        if received > max_bytes:
+            raise _BodyTooLarge
+        chunks.append(chunk)
+        if not message.get("more_body", False):
+            return b"".join(chunks)
+
+
+class _RunBodyLimitMiddleware:
+    """Refuse an oversized ``POST /`` body before FastAPI parses it (#135, #141)."""
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int = MAX_RUN_BODY_BYTES) -> None:
+        self._app = app
+        self._max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("method") != "POST" or scope.get("path") != "/":
+            await self._app(scope, receive, send)
+            return
+
+        announced = Headers(scope=scope).get("content-length")
+        if announced is not None and announced.isdigit() and int(announced) > self._max_bytes:
+            await _error_response(ErrorCode.INVALID_REQUEST.value, 413)(scope, receive, send)
+            return
+
+        try:
+            body = await _read_run_body(receive, self._max_bytes)
+        except _BodyTooLarge:
+            await _error_response(ErrorCode.INVALID_REQUEST.value, 413)(scope, receive, send)
+            return
+        if body is None:
+            return
+
+        replayed = False
+
+        async def replay() -> Message:
+            """Serve the buffered body once, then forward disconnect messages."""
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self._app(scope, replay, send)
+
+
 async def _read_analyze_request(request: Request) -> AnalyzeRequest:
     """Parse and validate the body, mapping every failure to ``invalid_request``."""
     body = await _read_limited_body(request)
@@ -142,11 +214,13 @@ async def _read_analyze_request(request: Request) -> AnalyzeRequest:
 
 
 class _RunScopedLangGraphAGUIAgent(LangGraphAGUIAgent):
-    """AG-UI agent that forgets a thread's checkpoints as soon as its run ends.
+    """AG-UI agent that gives every run its own checkpoint scope.
 
     The front resends the whole state on every run (architecture §4.8), so the
-    checkpointer only needs to live for one run. Clearing it in ``finally``
-    also covers ``RUN_ERROR`` and a client that disconnects mid-run.
+    checkpointer only needs to live for one run. A shared thread id would let
+    the first run to finish delete the state another concurrent run is still
+    using (findings #125, #128, #132, #134, #137, #139): the internal key is
+    therefore ``thread_id:run_id``, and only that key is deleted in ``finally``.
     """
 
     def __init__(
@@ -171,13 +245,11 @@ class _RunScopedLangGraphAGUIAgent(LangGraphAGUIAgent):
         )
 
     async def run(self, input_data: RunAgentInput) -> AsyncGenerator[ProcessedEvents, None]:
-        """Stream the run, then delete its thread whatever the outcome."""
-        thread_id = input_data.thread_id or str(uuid4())
-        request = (
-            input_data
-            if input_data.thread_id
-            else input_data.model_copy(update={"thread_id": thread_id})
-        )
+        """Stream the run under a private checkpoint key, then delete that key."""
+        public_thread_id = input_data.thread_id or str(uuid4())
+        run_id = input_data.run_id or str(uuid4())
+        checkpoint_key = f"{public_thread_id}:{run_id}"
+        request = input_data.model_copy(update={"thread_id": checkpoint_key, "run_id": run_id})
         # The AG-UI package ships no type marker (mypy config ignores it), so
         # restate the base signature we rely on instead of calling an untyped one.
         run = cast(
@@ -186,9 +258,24 @@ class _RunScopedLangGraphAGUIAgent(LangGraphAGUIAgent):
         )
         try:
             async for event in run(request):
-                yield event
+                yield _public_thread_event(
+                    event,
+                    public_thread_id=public_thread_id,
+                    checkpoint_key=checkpoint_key,
+                )
         finally:
-            await self._checkpointer.adelete_thread(thread_id)
+            await self._checkpointer.adelete_thread(checkpoint_key)
+
+
+def _public_thread_event(
+    event: ProcessedEvents, *, public_thread_id: str, checkpoint_key: str
+) -> ProcessedEvents:
+    """Report the client's thread id while the saver keeps the per-run key."""
+    if isinstance(event, RunStartedEvent | RunFinishedEvent) and (
+        event.thread_id == checkpoint_key
+    ):
+        return event.model_copy(update={"thread_id": public_thread_id})
+    return event
 
 
 def create_app(
@@ -209,6 +296,9 @@ def create_app(
     )
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(Exception, _handle_unexpected_error)
+    # Added before the host guard so the guard stays the outermost middleware:
+    # an unauthorised request is refused before its body is read.
+    app.add_middleware(_RunBodyLimitMiddleware, max_bytes=MAX_RUN_BODY_BYTES)
 
     @app.middleware("http")
     async def _guard_local_requests(
