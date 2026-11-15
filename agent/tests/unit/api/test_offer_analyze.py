@@ -38,7 +38,11 @@ def _client(
         model=model if model is not None else FakeChatModel(),
         fetcher=fetcher if fetcher is not None else FakeFetcher(),
     )
-    return TestClient(app, raise_server_exceptions=raise_server_exceptions)
+    return TestClient(
+        app,
+        base_url="http://127.0.0.1:8123",
+        raise_server_exceptions=raise_server_exceptions,
+    )
 
 
 def _url_payload(url: str, cv: dict[str, Any]) -> dict[str, Any]:
@@ -236,3 +240,46 @@ def test_an_unexpected_exception_is_a_500_internal_without_its_message(
     assert response.status_code == 500
     assert response.json() == {"error": {"code": "internal"}}
     assert "boom-should-not-leak" not in response.text
+
+
+def test_a_foreign_host_is_forbidden_before_analysis(
+    settings: Settings, cv_full_data: dict[str, Any], offer_demo_text: str
+) -> None:
+    """A DNS-rebinding page is same-origin with its own hostname (finding #109)."""
+    response = _client(settings).post(
+        "/offer/analyze",
+        json=_text_payload(offer_demo_text, cv_full_data),
+        headers={
+            "host": "attacker.example:8123",
+            "origin": "http://attacker.example:8123",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}
+
+
+def test_a_foreign_origin_is_forbidden_even_with_a_loopback_host(
+    settings: Settings, cv_full_data: dict[str, Any], offer_demo_text: str
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze",
+        json=_text_payload(offer_demo_text, cv_full_data),
+        headers={"host": "127.0.0.1:8123", "origin": "http://attacker.example:8123"},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}
+
+
+def test_a_loopback_host_without_origin_is_allowed(
+    settings: Settings, cv_full_data: dict[str, Any], offer_demo_text: str
+) -> None:
+    response = _client(settings).post(
+        "/offer/analyze",
+        json=_text_payload(offer_demo_text, cv_full_data),
+        headers={"host": "127.0.0.1:8123"},
+    )
+
+    assert response.status_code == 200
+    assert "offer" in response.json()

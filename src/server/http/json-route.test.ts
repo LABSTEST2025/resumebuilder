@@ -191,6 +191,65 @@ describe("handleJsonPost", () => {
     await expect(response.json()).resolves.toEqual({ hello: "Camille" });
   });
 
+  it("rejects a foreign Host with 403 before reading the body (findings #69, #73, #110)", async () => {
+    const handle = vi.fn(async () => Response.json({ unreachable: true }));
+    const post = handleJsonPost({
+      schema: Payload,
+      maxBytes: MAX_BYTES,
+      failureCode: "agent_unreachable",
+      handle,
+    });
+
+    const response = await post(
+      jsonRequest('{"name":"Camille"}', {
+        host: "attacker.example:3000",
+        origin: "http://attacker.example:3000",
+        "sec-fetch-site": "same-origin",
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ error: { code: "forbidden" } });
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("rejects a foreign Origin even with a loopback Host", async () => {
+    const post = handleJsonPost({
+      schema: Payload,
+      maxBytes: MAX_BYTES,
+      failureCode: "agent_unreachable",
+      handle: async () => Response.json({ unreachable: true }),
+    });
+
+    const response = await post(
+      jsonRequest('{"name":"Camille"}', {
+        host: "127.0.0.1:3000",
+        origin: "http://evil.example",
+      }),
+    );
+
+    expect(response.status).toBe(403);
+  });
+
+  it("accepts a loopback Host with the matching Origin", async () => {
+    const post = handleJsonPost({
+      schema: Payload,
+      maxBytes: MAX_BYTES,
+      failureCode: "agent_unreachable",
+      handle: async (data) => Response.json({ hello: data.name }),
+    });
+
+    const response = await post(
+      jsonRequest('{"name":"Camille"}', {
+        host: "127.0.0.1:3000",
+        origin: "http://127.0.0.1:3000",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ hello: "Camille" });
+  });
+
   it("returns the validation error without calling the handler", async () => {
     const handle = vi.fn(async () => Response.json({ unreachable: true }));
     const post = handleJsonPost({

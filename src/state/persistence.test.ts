@@ -89,6 +89,15 @@ describe("persisted envelope", () => {
     expect(loadPersisted(storage)).toEqual({ kind: "corrupt" });
   });
 
+  it("rejects a persisted offer whose source URL is javascript: (finding #90)", () => {
+    const offer = { ...activeOffer(), source: { kind: "url", url: "javascript:alert(1)" } };
+    const storage = memoryStorage({
+      [PERSISTENCE_KEY]: JSON.stringify({ schemaVersion: 1, cv: fullCv(), offer }),
+    });
+
+    expect(loadPersisted(storage)).toEqual({ kind: "corrupt" });
+  });
+
   it("reports a schema failure as corrupt", () => {
     const storage = memoryStorage({
       [PERSISTENCE_KEY]: JSON.stringify({

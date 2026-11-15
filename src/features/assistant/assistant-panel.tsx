@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Alert, Button } from "../../components/ui";
 import { useAppState } from "../../state/hooks";
 import { assistantErrorMessage, mapRunErrorMessage, type AssistantErrorCode } from "./errors";
+import { SafeMarkdownRenderer } from "./markdown-renderer";
 import {
   ASSISTANT_CHAT_LABELS,
   ASSISTANT_SUGGESTIONS,
@@ -95,7 +96,10 @@ function AssistantChatView(props: CopilotChatViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <CopilotChatView {...props} />
+      <CopilotChatView
+        {...props}
+        messageView={{ assistantMessage: { markdownRenderer: SafeMarkdownRenderer } }}
+      />
       {error !== null ? (
         <div className="shrink-0 px-3 pb-3">
           <Alert

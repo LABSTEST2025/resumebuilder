@@ -2,18 +2,14 @@ import "server-only";
 
 import { z } from "zod";
 
-/** Error body shared by every JSON route (architecture §4.4, §7.2). */
-export type ErrorBody = { error: { code: string } };
+import { errorResponse } from "./error-response";
+import { guardLocalRequest } from "./same-origin";
+
+export { errorResponse, type ErrorBody } from "./error-response";
 
 /** Code returned for 415/413/400 when the request itself is not usable. */
 const INVALID_REQUEST = "invalid_request";
 const JSON_MEDIA_TYPE = "application/json";
-
-/** Builds the `{ error: { code } }` response every route returns. */
-export function errorResponse(code: string, status: number): Response {
-  const body: ErrorBody = { error: { code } };
-  return Response.json(body, { status });
-}
 
 /**
  * Accepts `application/json` with optional parameters (`charset=utf-8`), which
@@ -127,6 +123,19 @@ export function handleJsonPost<T>(
   opts: JsonPostOptions<T>,
 ): (req: Request) => Promise<Response> {
   return async (req) => {
+    // Same-origin guard shared by every local JSON route (findings #69, #73,
+    // #110): a DNS-rebinding page is same-origin with the attacker's hostname,
+    // so the 415 JSON-only check alone cannot stop it. `guardLocalRequest`
+    // throws a `Response`, which the handler returns as-is.
+    try {
+      guardLocalRequest({ request: req });
+    } catch (error) {
+      if (error instanceof Response) {
+        return error;
+      }
+      throw error;
+    }
+
     const body = await readJsonBody(req, opts.schema, opts.maxBytes);
     if (!body.ok) {
       return body.response;

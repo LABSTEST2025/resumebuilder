@@ -19,6 +19,13 @@ vi.mock("../assistant", () => ({
   AssistantPanel: () => <button type="button">Message</button>,
 }));
 
+// The shell tests assert placement, tabs and banners, not the content of the
+// feature panels (each has its own suite). Cheap stubs keep every shell test
+// far below the default timeout even when the whole suite runs in parallel.
+vi.mock("../cv-editor", () => ({ CvEditor: () => <div data-testid="cv-editor" /> }));
+vi.mock("../cv-preview", () => ({ CvPreview: () => <div data-testid="cv-preview" /> }));
+vi.mock("../offer", () => ({ OfferPanel: () => <div data-testid="offer-panel" /> }));
+
 // `next/font/local` is a build-time macro; the preview imports it for the CV
 // font. A stable stub keeps the shell test focused on the shell.
 vi.mock("next/font/local", () => ({

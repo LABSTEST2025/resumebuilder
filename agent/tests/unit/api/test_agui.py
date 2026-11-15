@@ -43,7 +43,10 @@ def _events(body: str) -> list[dict[str, Any]]:
 
 
 def _client(settings: Settings, model: FakeChatModel) -> TestClient:
-    return TestClient(create_app(settings, model=model, fetcher=FakeFetcher()))
+    return TestClient(
+        create_app(settings, model=model, fetcher=FakeFetcher()),
+        base_url="http://127.0.0.1:8123",
+    )
 
 
 def test_a_run_with_the_fake_model_starts_and_finishes(
@@ -69,3 +72,33 @@ def test_a_business_error_during_a_run_becomes_a_run_error_carrying_the_code(
     assert len(errors) == 1
     assert errors[0]["message"] == "model_not_configured"
     assert "MODEL_NOT_CONFIGURED" not in response.text
+
+
+def test_a_foreign_host_cannot_start_a_run(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    """The AG-UI endpoint spends the operator's model key (finding #109)."""
+    response = _client(settings, FakeChatModel()).post(
+        "/",
+        json=_run_payload(cv_full_data),
+        headers={
+            "host": "attacker.example:8123",
+            "origin": "http://attacker.example:8123",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}
+
+
+def test_a_foreign_origin_cannot_start_a_run(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    response = _client(settings, FakeChatModel()).post(
+        "/",
+        json=_run_payload(cv_full_data),
+        headers={"host": "127.0.0.1:8123", "origin": "http://attacker.example:8123"},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}

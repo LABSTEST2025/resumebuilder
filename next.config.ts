@@ -6,7 +6,32 @@ import type { NextConfig } from "next";
 process.env.NEXT_TELEMETRY_DISABLED ??= "1";
 process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true";
 
+/**
+ * Defence in depth for assistant markdown (finding #111): even if the renderer
+ * regressed, the browser refuses remote images, so an injected
+ * `![](https://attacker…)` cannot exfiltrate the CV. `connect-src 'self'` also
+ * keeps every browser request on the application origin (NFR4). The dev
+ * server's HMR websocket needs `ws:`; production does not.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "img-src 'self' data: blob:",
+  process.env.NODE_ENV === "production"
+    ? "connect-src 'self'"
+    : "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [{ key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY }],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
