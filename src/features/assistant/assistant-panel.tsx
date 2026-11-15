@@ -5,6 +5,8 @@ import {
   CopilotChatView,
   useAgent,
   useConfigureSuggestions,
+  type CopilotChatAssistantMessageProps,
+  type CopilotChatMessageViewProps,
   type CopilotChatViewProps,
 } from "@copilotkit/react-core/v2";
 import {
@@ -81,6 +83,66 @@ function lastUserMessage(messages: CopilotChatViewProps["messages"]): string | n
 }
 
 /**
+ * Default message view, at module level so the slot wrapper stays memoized
+ * across renders (finding #114). Only the assistant renderer is overridden:
+ * the stock view keeps the user messages, tool calls and A2UI cards.
+ */
+const SAFE_ASSISTANT_MESSAGE = {
+  markdownRenderer: SafeMarkdownRenderer,
+} satisfies Partial<CopilotChatAssistantMessageProps>;
+
+export const ASSISTANT_MESSAGE_VIEW = {
+  assistantMessage: SAFE_ASSISTANT_MESSAGE,
+} satisfies Partial<CopilotChatMessageViewProps>;
+
+type MessageViewSlot = CopilotChatViewProps["messageView"];
+type AssistantMessageSlot = CopilotChatMessageViewProps["assistantMessage"];
+
+/**
+ * Slot values are either a component, a class name or a props object. Only the
+ * props-object form can be merged; a component or class name is the caller's
+ * explicit replacement and is left untouched.
+ */
+function isPropsSlot<T extends object>(slot: unknown): slot is Partial<T> {
+  return typeof slot === "object" && slot !== null && !("$$typeof" in slot);
+}
+
+function mergeAssistantMessage(provided: AssistantMessageSlot): AssistantMessageSlot {
+  if (provided === undefined) {
+    return SAFE_ASSISTANT_MESSAGE;
+  }
+  if (typeof provided === "string") {
+    return { ...SAFE_ASSISTANT_MESSAGE, className: provided };
+  }
+  if (isPropsSlot<CopilotChatAssistantMessageProps>(provided)) {
+    return { ...provided, markdownRenderer: SafeMarkdownRenderer };
+  }
+  return provided;
+}
+
+/**
+ * Merges the safe markdown renderer into a `messageView` passed through
+ * `CopilotChat` instead of replacing it (finding #114). `CopilotChat` forwards
+ * its own `messageView` prop to this view; dropping it would silently discard
+ * the caller's message configuration.
+ */
+export function mergeMessageView(provided: MessageViewSlot): MessageViewSlot {
+  if (provided === undefined) {
+    return ASSISTANT_MESSAGE_VIEW;
+  }
+  if (typeof provided === "string") {
+    return { ...ASSISTANT_MESSAGE_VIEW, className: provided };
+  }
+  if (!isPropsSlot<CopilotChatMessageViewProps>(provided)) {
+    return provided;
+  }
+  return {
+    ...provided,
+    assistantMessage: mergeAssistantMessage(provided.assistantMessage),
+  };
+}
+
+/**
  * Native `CopilotChatView` plus the S3 error block (UX §4.3.2). Keeping the
  * default view preserves the message list, input and A2UI cards; only the
  * error state is added, which the stock view does not render.
@@ -93,6 +155,7 @@ function AssistantChatView(props: CopilotChatViewProps) {
   const message = lastUserMessage(props.messages);
   const error = context?.error ?? null;
   const canRetry = message !== null && props.onSubmitMessage !== undefined;
+  const messageView = useMemo(() => mergeMessageView(props.messageView), [props.messageView]);
 
   function retry() {
     if (message === null || props.onSubmitMessage === undefined) {
@@ -104,10 +167,7 @@ function AssistantChatView(props: CopilotChatViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <CopilotChatView
-        {...props}
-        messageView={{ assistantMessage: { markdownRenderer: SafeMarkdownRenderer } }}
-      />
+      <CopilotChatView {...props} messageView={messageView} />
       {error !== null ? (
         <div className="shrink-0 px-3 pb-3">
           <Alert

@@ -101,6 +101,9 @@ test("serves a Content-Security-Policy that blocks remote images and off-origin 
   expect(response.ok()).toBeTruthy();
   const csp = response.headers()["content-security-policy"];
   expect(csp).toBeDefined();
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("script-src 'self' 'unsafe-inline'");
+  expect(csp).toContain("style-src 'self' 'unsafe-inline'");
   expect(csp).toContain("img-src 'self' data: blob:");
   expect(csp).toContain("connect-src 'self'");
   expect(csp).toContain("object-src 'none'");
@@ -189,13 +192,26 @@ test("only talks to the application origin and never exposes the canary", async 
   const agUiBodies = requestBodies.filter((body) => body.includes("/api/copilotkit"));
   expect(agUiBodies.length, "an AG-UI request must carry the shared state").toBeGreaterThan(0);
 
+  // Findings #122/#123: an unreadable SSE stream is not a pass. If AG-UI
+  // requests were sent but no AG-UI response body could be read, the canary was
+  // never checked on that stream, so the test fails instead of leaving only an
+  // annotation behind.
+  const readableAgUiBodies = responseBodies.filter((body) =>
+    body.startsWith(`${appOrigin}/api/copilotkit`),
+  );
+  expect(
+    readableAgUiBodies.length,
+    `AG-UI requests were sent (${agUiBodies.length}) but no AG-UI response body could be read; the canary is not checked on that stream. Unreadable: ${unreadableResponses
+      .filter((url) => url.includes("/api/copilotkit"))
+      .join(", ")}`,
+  ).toBeGreaterThan(0);
+
   for (const body of [...requestBodies, ...responseBodies]) {
     expect(body).not.toContain(CANARY);
   }
 
   // A streamed SSE response may have no readable body. Surface how many were
-  // skipped, and how many of them are AG-UI, so a fully uninspected stream is
-  // visible in the report instead of disappearing silently.
+  // skipped so a partially uninspected stream is visible in the report.
   if (unreadableResponses.length > 0) {
     const unreadableAgUi = unreadableResponses.filter((url) => url.includes("/api/copilotkit"));
     testInfo.annotations.push({
