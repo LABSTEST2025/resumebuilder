@@ -145,6 +145,27 @@ def test_stream_translates_malformed_response_errors(
     _assert_no_leak(error.value)
 
 
+async def _raise_malformed_response_while_streaming_async(
+    self: ChatOpenAI,
+    *args: object,
+    **kwargs: object,
+) -> AsyncIterator[ChatGenerationChunk]:
+    del self, args, kwargs
+    for chunk in ():
+        yield chunk
+    raise ValueError(f"Unexpected non-JSON response: {SECRET}")
+
+
+async def test_astream_translates_malformed_response_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ChatOpenAI, "_astream", _raise_malformed_response_while_streaming_async)
+    with pytest.raises(AppError) as error:
+        async for _chunk in _build_openrouter_model().astream("Bonjour"):
+            pass
+    _assert_no_leak(error.value)
+
+
 def test_generate_translates_openai_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(
         self: ChatOpenAI,
@@ -174,6 +195,28 @@ async def test_agenerate_translates_openai_errors(monkeypatch: pytest.MonkeyPatc
         raise openai.APIConnectionError(message=f"bad key {SECRET}", request=object())
 
     monkeypatch.setattr(ChatOpenAI, "_agenerate", boom)
+    with pytest.raises(AppError) as error:
+        await _build_openrouter_model().ainvoke("Bonjour")
+    _assert_no_leak(error.value)
+
+
+async def _raise_malformed_response_async(
+    self: ChatOpenAI,
+    messages: object,
+    stop: object = None,
+    run_manager: object = None,
+    **kwargs: object,
+) -> NoReturn:
+    del self, messages, stop, run_manager, kwargs
+    raise ValueError(f"Provider error body: invalid key {SECRET}")
+
+
+async def test_agenerate_translates_malformed_response_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The async path AG-UI uses must translate in-body errors too (finding #106)."""
+
+    monkeypatch.setattr(ChatOpenAI, "_agenerate", _raise_malformed_response_async)
     with pytest.raises(AppError) as error:
         await _build_openrouter_model().ainvoke("Bonjour")
     _assert_no_leak(error.value)
