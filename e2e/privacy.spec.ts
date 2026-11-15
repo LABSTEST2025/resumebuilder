@@ -92,6 +92,22 @@ test.beforeEach(async ({ request }) => {
     .toBeTruthy();
 });
 
+test("serves a Content-Security-Policy that blocks remote images and off-origin connections", async ({
+  request,
+  baseURL,
+}) => {
+  const response = await request.get(baseURL ?? urls.nextA);
+
+  expect(response.ok()).toBeTruthy();
+  const csp = response.headers()["content-security-policy"];
+  expect(csp).toBeDefined();
+  expect(csp).toContain("img-src 'self' data: blob:");
+  expect(csp).toContain("connect-src 'self'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("base-uri 'self'");
+});
+
 test("only talks to the application origin and never exposes the canary", async (
   { page, baseURL },
   testInfo,

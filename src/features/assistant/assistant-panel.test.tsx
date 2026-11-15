@@ -12,6 +12,7 @@ import { AppStoreProvider } from "../../state/hooks";
 import { PERSISTENCE_KEY, type StorageLike } from "../../state/persistence";
 import { createAppStore } from "../../state/store";
 import { AssistantPanel } from "./assistant-panel";
+import { SafeMarkdownRenderer } from "./markdown-renderer";
 
 interface MockMessage {
   id: string;
@@ -45,6 +46,7 @@ const mocks = vi.hoisted(() => ({
   useAgent: vi.fn(),
   useConfigureSuggestions: vi.fn(),
   chatProps: { current: null as MockChatProps | null },
+  viewProps: { current: null as Record<string, unknown> | null },
   messages: { current: [] as MockMessage[] },
   submit: vi.fn(),
 }));
@@ -59,11 +61,19 @@ vi.mock("@copilotkit/react-core/v2", () => {
     return <View messages={mocks.messages.current} onSubmitMessage={mocks.submit} />;
   }
 
+  function MockCopilotChatView(props: Record<string, unknown>) {
+    mocks.viewProps.current = props;
+    return <div data-testid="chat-view" />;
+  }
+
   return {
     useAgent: mocks.useAgent,
     useConfigureSuggestions: mocks.useConfigureSuggestions,
     CopilotChat: MockCopilotChat,
-    CopilotChatView: () => <div data-testid="chat-view" />,
+    CopilotChatView: MockCopilotChatView,
+    CopilotChatAssistantMessage: {
+      MarkdownRenderer: () => <div data-testid="markdown" />,
+    },
   };
 });
 
@@ -128,6 +138,7 @@ beforeEach(() => {
   mocks.useAgent.mockReset();
   mocks.useConfigureSuggestions.mockReset();
   mocks.chatProps.current = null;
+  mocks.viewProps.current = null;
   mocks.messages.current = [
     { id: "user-1", role: "user", content: "Comparer mon CV à l'offre" },
   ];
@@ -157,6 +168,9 @@ describe("AssistantPanel", () => {
       "Je lis votre CV et l'offre active. Je peux comparer les deux et proposer des reformulations ; rien n'est modifié sans votre accord.",
     );
     expect(mocks.chatProps.current?.labels?.chatInputToolbarSendButtonLabel).toBe("Envoyer");
+    expect(mocks.viewProps.current?.messageView).toEqual({
+      assistantMessage: { markdownRenderer: SafeMarkdownRenderer },
+    });
     expect(mocks.useConfigureSuggestions).toHaveBeenCalledWith({
       suggestions: [
         { title: "Comparer mon CV à l'offre", message: "Comparer mon CV à l'offre" },

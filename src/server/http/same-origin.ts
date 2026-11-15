@@ -2,7 +2,7 @@ import "server-only";
 
 import type { CopilotEndpointCorsConfig, CopilotRuntimeHooks } from "@copilotkit/runtime/v2";
 
-import { errorResponse } from "./json-route";
+import { errorResponse } from "./error-response";
 
 /** Code returned when a request targets the local runtime from another origin. */
 const FORBIDDEN = "forbidden";
@@ -44,18 +44,16 @@ function isLocalUrl(url: string): boolean {
 
 /**
  * Rejects any request that does not come from the application's own local
- * origin. It is installed as the CopilotKit runtime `onRequest` hook, which
- * throws a `Response` to short-circuit before any route or agent is reached.
+ * origin, whatever its method. This is the shared Host/Origin part used by
+ * every local route (findings #69, #73, #110).
  *
- * Three independent checks:
+ * Two independent checks:
  * 1. `Host` (and the request URL) must be loopback: this blocks DNS rebinding,
  *    where a hostile page is same-origin with the attacker's hostname.
  * 2. `Sec-Fetch-Site` and `Origin`, when present, must be same-origin: this
  *    blocks a page from another site driving the local agent.
- * 3. `POST` must be `application/json`: a `text/plain` "simple request"
- *    cannot skip a CORS preflight (architecture §4.4).
  */
-export function guardSameOriginRequest({ request }: { request: Request }): void {
+export function guardLocalRequest({ request }: { request: Request }): void {
   const host = request.headers.get("host") ?? new URL(request.url).host;
   if (!isLocalHost(host) || !isLocalUrl(request.url)) {
     throw errorResponse(FORBIDDEN, 403);
@@ -77,6 +75,15 @@ export function guardSameOriginRequest({ request }: { request: Request }): void 
   if (origin !== null && origin !== `http://${host}`) {
     throw errorResponse(FORBIDDEN, 403);
   }
+}
+
+/**
+ * Full guard of the CopilotKit runtime: `guardLocalRequest` plus the JSON-only
+ * rule, so a simple `text/plain` request is rejected before the runtime parses
+ * it. JSON routes keep their own 415 check (`readJsonBody`) instead.
+ */
+export function guardSameOriginRequest({ request }: { request: Request }): void {
+  guardLocalRequest({ request });
 
   if (request.method === "POST" && !isJsonContentType(request.headers.get("content-type"))) {
     throw errorResponse(FORBIDDEN, 403);

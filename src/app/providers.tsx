@@ -3,6 +3,7 @@
 import { CopilotKit } from "@copilotkit/react-core/v2";
 
 import { catalog } from "@/a2ui/catalog";
+import { A2UI_ACTIVITY_RENDERER } from "@/a2ui/guarded-renderer";
 import { AppStoreProvider } from "@/state/hooks";
 
 /**
@@ -19,6 +20,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       showDevConsole={false}
       enableInspector={false}
       a2ui={{ catalog }}
+      renderActivityMessages={[A2UI_ACTIVITY_RENDERER]}
     >
       <AppStoreProvider>{children}</AppStoreProvider>
     </CopilotKit>
