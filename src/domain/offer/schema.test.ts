@@ -31,6 +31,21 @@ describe("offer schema", () => {
     expect(ActiveOffer.safeParse({ ...offer, source: { kind: "other" } }).success).toBe(false);
   });
 
+  it("rejects a javascript: source URL so the rendered link can never run script (finding #90)", () => {
+    expect(
+      ActiveOffer.safeParse({
+        ...offer,
+        source: { kind: "url", url: "javascript:alert(1)" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects other non-http(s) schemes for the source URL", () => {
+    for (const url of ["data:text/html,<script>alert(1)</script>", "file:///etc/passwd"]) {
+      expect(ActiveOffer.safeParse({ ...offer, source: { kind: "url", url } }).success).toBe(false);
+    }
+  });
+
   it("rejects content longer than 50 000 characters", () => {
     expect(
       ActiveOffer.safeParse({

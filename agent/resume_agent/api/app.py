@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import AsyncGenerator, Callable
-from typing import Any, cast
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from typing import Any, Final, cast
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from ag_ui.core import RunAgentInput
 from ag_ui_langgraph import add_langgraph_fastapi_endpoint
 from ag_ui_langgraph.agent import ProcessedEvents
 from copilotkit import LangGraphAGUIAgent
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -37,6 +38,36 @@ JSON_CONTENT_TYPE = "application/json"
 # Same bound as the Next proxy (architecture §4.4): the browser never sends more,
 # and the agent must not buffer an unbounded body before validating it.
 MAX_ANALYZE_BODY_BYTES = 1_500_000
+FORBIDDEN_CODE = "forbidden"
+HEALTH_PATH = "/health"
+
+# Hosts the local agent may be reached on (finding #109).
+LOCAL_HOSTNAMES: Final[frozenset[str]] = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _hostname(host: str) -> str | None:
+    """Return the hostname of a `Host` header value, without its port."""
+    try:
+        return urlsplit(f"http://{host}").hostname
+    except ValueError:
+        return None
+
+
+def _is_local_host(host: str | None) -> bool:
+    """Accept only loopback hostnames, with any port (finding #109)."""
+    if host is None or not host.strip():
+        return False
+    hostname = _hostname(host.strip())
+    return hostname is not None and hostname.lower() in LOCAL_HOSTNAMES
+
+
+def _is_local_url(url: str) -> bool:
+    """The request URL itself must target loopback, not a rebound hostname."""
+    try:
+        hostname = urlsplit(url).hostname
+    except ValueError:
+        return False
+    return hostname is not None and hostname.lower() in LOCAL_HOSTNAMES
 
 
 def _fetcher_name(settings: Settings) -> str:
@@ -178,6 +209,31 @@ def create_app(
     )
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(Exception, _handle_unexpected_error)
+
+    @app.middleware("http")
+    async def _guard_local_requests(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Block DNS-rebinding requests to the local agent (finding #109).
+
+        `POST /` (AG-UI) and `POST /offer/analyze` spend the operator's model
+        key. A page on an attacker hostname that rebinds to 127.0.0.1 is
+        same-origin from the browser's view, so the JSON-only rule is not
+        enough: the `Host` must be loopback, and a present `Origin` must match
+        it. `/health` stays reachable without the guard.
+        """
+        if request.url.path == HEALTH_PATH:
+            return await call_next(request)
+
+        host = request.headers.get("host")
+        if not _is_local_host(host) or not _is_local_url(str(request.url)):
+            return _error_response(FORBIDDEN_CODE, 403)
+
+        origin = request.headers.get("origin")
+        if origin is not None and origin != f"http://{host}":
+            return _error_response(FORBIDDEN_CODE, 403)
+
+        return await call_next(request)
 
     @app.get("/health")
     def health() -> dict[str, str]:

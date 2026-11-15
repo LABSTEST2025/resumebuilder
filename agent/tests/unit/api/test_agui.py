@@ -51,7 +51,7 @@ def _app(settings: Settings, model: FakeChatModel) -> FastAPI:
 
 
 def _client(settings: Settings, model: FakeChatModel) -> TestClient:
-    return TestClient(_app(settings, model))
+    return TestClient(_app(settings, model), base_url="http://127.0.0.1:8123")
 
 
 def _checkpointer(app: FastAPI) -> InMemorySaver:
@@ -93,7 +93,7 @@ def test_no_thread_survives_runs_on_distinct_threads(
     settings: Settings, cv_full_data: dict[str, Any]
 ) -> None:
     app = _app(settings, FakeChatModel())
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8123")
 
     for index in range(5):
         response = client.post(
@@ -114,7 +114,9 @@ def test_a_thread_is_cleared_after_a_failed_run(
     settings: Settings, cv_full_data: dict[str, Any]
 ) -> None:
     app = _app(settings, FailingChatModel())
-    response = TestClient(app).post("/", json=_run_payload(cv_full_data))
+    response = TestClient(app, base_url="http://127.0.0.1:8123").post(
+        "/", json=_run_payload(cv_full_data)
+    )
 
     assert response.status_code == 200
     assert any(event["type"] == "RUN_ERROR" for event in _events(response.text))
@@ -125,9 +127,39 @@ def test_a_later_run_on_the_same_thread_still_gets_the_full_state(
     settings: Settings, cv_full_data: dict[str, Any]
 ) -> None:
     app = _app(settings, FakeChatModel())
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8123")
 
     _finished(client.post("/", json=_run_payload(cv_full_data, run_id="run-1")))
     # The checkpoint no longer exists, so the second run may only rely on the
     # state and messages the client sends, exactly like the architecture states.
     _finished(client.post("/", json=_run_payload(cv_full_data, run_id="run-2")))
+
+
+def test_a_foreign_host_cannot_start_a_run(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    """The AG-UI endpoint spends the operator's model key (finding #109)."""
+    response = _client(settings, FakeChatModel()).post(
+        "/",
+        json=_run_payload(cv_full_data),
+        headers={
+            "host": "attacker.example:8123",
+            "origin": "http://attacker.example:8123",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}
+
+
+def test_a_foreign_origin_cannot_start_a_run(
+    settings: Settings, cv_full_data: dict[str, Any]
+) -> None:
+    response = _client(settings, FakeChatModel()).post(
+        "/",
+        json=_run_payload(cv_full_data),
+        headers={"host": "127.0.0.1:8123", "origin": "http://attacker.example:8123"},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"error": {"code": "forbidden"}}

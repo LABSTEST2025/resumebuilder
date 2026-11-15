@@ -3,6 +3,26 @@ import { z } from "zod";
 /** Maximum length of the offer content kept in the active offer (NFR5). */
 export const MAX_OFFER_CONTENT_LENGTH = 50_000;
 
+/** Protocols accepted for a clickable offer source (finding #90). */
+const HTTP_PROTOCOLS = new Set(["http:", "https:"]);
+
+/**
+ * `z.string().url()` accepts any scheme `new URL()` can parse, including
+ * `javascript:`. The source link is rendered as an anchor, so only http(s) is
+ * allowed here, mirroring the Python agent validator (finding #90).
+ */
+function isHttpUrl(value: string): boolean {
+  try {
+    return HTTP_PROTOCOLS.has(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+const OfferSourceUrl = z.string().url().refine(isHttpUrl, {
+  message: "Offer source URL must use http or https",
+});
+
 export const KeyPoints = z.object({
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
@@ -18,7 +38,7 @@ export const KeyPoints = z.object({
 export type KeyPoints = z.infer<typeof KeyPoints>;
 
 export const OfferSource = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("url"), url: z.string().url() }),
+  z.object({ kind: z.literal("url"), url: OfferSourceUrl }),
   z.object({ kind: z.literal("text") }),
 ]);
 

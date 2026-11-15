@@ -9,7 +9,15 @@ from tests.fakes import FakeFetcher
 
 
 def _client(settings: Settings) -> TestClient:
-    return TestClient(create_app(settings))
+    return TestClient(create_app(settings), base_url="http://127.0.0.1:8123")
+
+
+def test_health_stays_reachable_from_a_foreign_host() -> None:
+    """Health checks are not a model sink, so the loopback guard skips them (#109)."""
+    settings = Settings.from_env({"LLM_MODE": "fake"})
+    response = _client(settings).get("/health", headers={"host": "attacker.example:8123"})
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
 
 
 def test_health_reports_fake_and_crawl4ai_without_secrets() -> None:
@@ -84,7 +92,7 @@ def test_health_reports_fake_and_firecrawl() -> None:
 def test_create_app_accepts_injected_dependencies() -> None:
     settings = Settings.from_env({"LLM_MODE": "fake"})
     app = create_app(settings, model=FakeChatModel(), fetcher=FakeFetcher())
-    response = TestClient(app).get("/health")
+    response = TestClient(app, base_url="http://127.0.0.1:8123").get("/health")
     assert response.status_code == 200
     assert response.json()["llmMode"] == "fake"
 
