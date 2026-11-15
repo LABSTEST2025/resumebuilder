@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models import BaseChatModel
+from starlette.requests import Request
 
-from resume_agent.api.app import create_app
+from resume_agent.api.app import (
+    MAX_ANALYZE_BODY_BYTES,
+    _read_limited_body,
+    create_app,
+)
 from resume_agent.config import Settings
 from resume_agent.domain.errors import AppError, ErrorCode, http_status
 from resume_agent.fetch.ports import FetchedPage, OfferFetcher
@@ -187,6 +193,84 @@ def test_text_above_the_bound_is_a_400_text_too_long(
 
     assert response.status_code == 400
     assert response.json() == {"error": {"code": "text_too_long"}}
+
+
+def _declared_length_request(content_length: int, receive: Any) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/offer/analyze",
+            "headers": [(b"content-length", str(content_length).encode())],
+        },
+        receive,
+    )
+
+
+async def test_a_declared_length_above_the_cap_is_refused_without_reading() -> None:
+    read_attempted = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal read_attempted
+        read_attempted = True
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    request = _declared_length_request(MAX_ANALYZE_BODY_BYTES + 1, receive)
+
+    with pytest.raises(AppError) as excinfo:
+        await _read_limited_body(request)
+
+    assert excinfo.value.code is ErrorCode.INVALID_REQUEST
+    assert read_attempted is False
+
+
+async def test_a_streamed_body_growing_past_the_cap_is_refused() -> None:
+    chunks = [
+        b'{"source":{"kind":"text","text":"',
+        b"x" * (MAX_ANALYZE_BODY_BYTES + 1),
+        b'"}}',
+    ]
+
+    async def receive() -> dict[str, Any]:
+        body = chunks.pop(0)
+        return {"type": "http.request", "body": body, "more_body": bool(chunks)}
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/offer/analyze",
+            "headers": [(b"content-type", b"application/json")],
+        },
+        receive,
+    )
+
+    with pytest.raises(AppError) as excinfo:
+        await _read_limited_body(request)
+
+    assert excinfo.value.code is ErrorCode.INVALID_REQUEST
+
+
+def test_an_oversized_body_is_a_400_without_being_parsed(
+    settings: Settings,
+    cv_full_data: dict[str, Any],
+    offer_demo_url: str,
+) -> None:
+    payload = json.dumps(_url_payload(offer_demo_url, cv_full_data)).encode()
+    padded = payload + b" " * (MAX_ANALYZE_BODY_BYTES + 1 - len(payload))
+    fetcher = FakeFetcher(
+        pages={offer_demo_url: FetchedPage(url=offer_demo_url, markdown="Une offre")}
+    )
+
+    response = _client(settings, fetcher=fetcher).post(
+        "/offer/analyze",
+        content=padded,
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": {"code": "invalid_request"}}
+    assert fetcher.calls == []
 
 
 @pytest.mark.parametrize(

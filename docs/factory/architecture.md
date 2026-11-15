@@ -511,7 +511,10 @@ def build_chat_model(settings: Settings) -> BaseChatModel
     # enveloppé pour traduire openai.* en AppError(model_unreachable) `from None` (aucun message d'origine, cf. NFR2)
 
 # resume_agent/chat/graph.py
-def build_graph(model: BaseChatModel) -> CompiledStateGraph
+def build_graph(model: BaseChatModel, *,
+                checkpointer: BaseCheckpointSaver[Any] | None = None) -> CompiledStateGraph
+    # le point d'entrée AG-UI passe un saver en mémoire dont le thread est supprimé
+    # à la fin de chaque run (§4.8 : l'état complet est renvoyé à chaque run)
 # resume_agent/api/app.py
 def create_app(settings: Settings, *, model: BaseChatModel | None = None, fetcher: OfferFetcher | None = None) -> FastAPI
 ```

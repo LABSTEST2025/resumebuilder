@@ -2,14 +2,14 @@
   {
     "id": "root",
     "component": "MatchCard",
-    "heading": "Correspondance avec l'offre",
+    "heading": { "path": "/heading" },
     "subtitle": { "path": "/subtitle" },
     "summary": { "path": "/summary" },
     "coveredCount": { "path": "/coveredCount" },
     "requiredCount": { "path": "/requiredCount" },
     "requiredList": "required-list",
     "preferredList": "preferred-list",
-    "footer": "Couverte : le terme apparaît dans votre CV. Calculée sur votre CV au moment de la demande."
+    "footer": { "path": "/footer" }
   },
   {
     "id": "required-list",
