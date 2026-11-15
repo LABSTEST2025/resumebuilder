@@ -55,6 +55,7 @@ describe("POST /api/offer/analyze", () => {
     await expect(response.json()).resolves.toEqual({ offer: { id: "offer-1" } });
     expect(analyzeOfferResponse).toHaveBeenCalledTimes(1);
   });
+
   it("rejects a body above the bound before calling the agent", async () => {
     const response = await POST(request({}, "x".repeat(MAX_BYTES + 1)));
 
