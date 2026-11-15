@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { Alert, Button } from "../../components/ui";
 import { useAppDispatch, useAppState } from "../../state/hooks";
@@ -17,6 +17,7 @@ import {
   CLOSE_LABEL,
   CORRUPT_TEXT,
   CORRUPT_TITLE,
+  HIDE_ASSISTANT,
   SAVE_ERROR_BANNER_TEXT,
   SAVE_ERROR_TITLE,
   SKIP_TO_ASSISTANT,
@@ -47,7 +48,10 @@ export function AppShell() {
     setAssistantOverride(null);
   }
   const assistantOpen = assistantOverride ?? isWide;
-  const focusTarget = useRef<"show" | "hide" | null>(null);
+  // Below 1280 px the open assistant is a modal drawer: the rest of the page
+  // must be inert so neither the pointer nor assistive technology reaches it.
+  const drawerOpen = !isWide && assistantOpen;
+  const focusTarget = useRef<"show" | "hide" | "panel" | null>(null);
 
   const hydrated = useAppState((state) => state.hydrated);
   const corruptOnLoad = useAppState((state) => state.persistence.corruptOnLoad);
@@ -64,6 +68,8 @@ export function AppShell() {
         ?.focus();
     } else if (focusTarget.current === "hide") {
       document.getElementById("assistant-hide")?.focus();
+    } else if (focusTarget.current === "panel") {
+      document.getElementById("assistant-panel")?.focus();
     }
     focusTarget.current = null;
   }, [assistantOpen, isWide]);
@@ -78,16 +84,36 @@ export function AppShell() {
     setAssistantOverride(false);
   }
 
+  /**
+   * The skip link must always lead somewhere useful: when the assistant is
+   * hidden (collapsed dock or closed drawer) it opens it first, then focuses
+   * the panel. Otherwise the first focusable element of the page would do
+   * nothing for keyboard users (UX §4.0 / §7.2).
+   */
+  function skipToAssistant(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    if (assistantOpen) {
+      document.getElementById("assistant-panel")?.focus();
+      return;
+    }
+    focusTarget.current = "panel";
+    setAssistantOverride(true);
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-desk">
-      <a href="#assistant-panel" className={SKIP_LINK_CLASSES}>
-        {SKIP_TO_ASSISTANT}
-      </a>
-      <a href="#main-content" className={SKIP_LINK_CLASSES}>
-        {SKIP_TO_MAIN}
-      </a>
+      <div id="workspace" inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
+        <a
+          href="#assistant-panel"
+          onClick={skipToAssistant}
+          className={SKIP_LINK_CLASSES}
+        >
+          {SKIP_TO_ASSISTANT}
+        </a>
+        <a href="#main-content" className={SKIP_LINK_CLASSES}>
+          {SKIP_TO_MAIN}
+        </a>
 
-      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[var(--topbar-h)] shrink-0 items-center gap-4 border-b border-line bg-paper px-4">
           <h1 className="text-lg font-semibold">{APP_NAME}</h1>
           <Tabs active={activeTab} onChange={setActiveTab} offerActive={offerActive} />
@@ -108,25 +134,21 @@ export function AppShell() {
         </header>
 
         {corruptOnLoad && !corruptDismissed ? (
-          <div className="border-b border-line bg-paper px-4 py-3">
-            <div
-              role="status"
-              className="flex gap-3 rounded-1 border border-focus bg-info-bg px-4 py-3"
+          <div className="border-b border-line bg-paper px-4 pt-3">
+            <Alert
+              variant="info"
+              title={CORRUPT_TITLE}
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => dispatch({ type: "ui/dismissCorruptBanner" })}
+                >
+                  {CLOSE_LABEL}
+                </Button>
+              }
             >
-              <span aria-hidden="true" className="font-bold text-focus">
-                i
-              </span>
-              <div className="flex-1">
-                <strong>{CORRUPT_TITLE}</strong>
-                <p className="m-0 mt-1">{CORRUPT_TEXT}</p>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() => dispatch({ type: "ui/dismissCorruptBanner" })}
-              >
-                {CLOSE_LABEL}
-              </Button>
-            </div>
+              {CORRUPT_TEXT}
+            </Alert>
           </div>
         ) : null}
 
@@ -177,7 +199,19 @@ export function AppShell() {
         onToggle={toggleAssistant}
         onClose={closeAssistant}
       >
-        <AssistantPanel />
+        <AssistantPanel
+          headerAction={
+            <Button
+              id="assistant-hide"
+              variant="secondary"
+              aria-expanded={true}
+              aria-controls="assistant-panel"
+              onClick={toggleAssistant}
+            >
+              {HIDE_ASSISTANT}
+            </Button>
+          }
+        />
       </AssistantDock>
     </div>
   );

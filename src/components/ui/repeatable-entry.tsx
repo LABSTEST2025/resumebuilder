@@ -1,10 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { Button } from "./button";
 import { IconButton } from "./icon-button";
+
+/**
+ * Focus targets exposed by `RepeatableEntry`. The owning feature manages focus
+ * after a move or a removal (UX J2) without querying this component's markup:
+ * the title is programmatically focusable (`tabIndex={-1}`) and the two move
+ * buttons are the ones rendered by the entry.
+ */
+export interface RepeatableEntryHandle {
+  readonly title: HTMLHeadingElement | null;
+  readonly moveUp: HTMLButtonElement | null;
+  readonly moveDown: HTMLButtonElement | null;
+}
 
 export interface RepeatableEntryLabels {
   /** « Monter » */
@@ -41,6 +53,8 @@ export interface RepeatableEntryProps {
   confirming?: boolean;
   onConfirmingChange?: (confirming: boolean) => void;
   className?: string;
+  /** Exposes the title and move buttons so the owner can manage focus (UX J2). */
+  ref?: Ref<RepeatableEntryHandle>;
 }
 
 const UP_GLYPH = "↑";
@@ -65,14 +79,34 @@ export function RepeatableEntry({
   confirming,
   onConfirmingChange,
   className,
+  ref,
 }: RepeatableEntryProps) {
   const [uncontrolledConfirming, setUncontrolledConfirming] = useState(false);
   const isControlled = confirming !== undefined;
   const isConfirming = isControlled ? confirming : uncontrolledConfirming;
 
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const moveUpRef = useRef<HTMLButtonElement>(null);
+  const moveDownRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      get title() {
+        return titleRef.current;
+      },
+      get moveUp() {
+        return moveUpRef.current;
+      },
+      get moveDown() {
+        return moveDownRef.current;
+      },
+    }),
+    [],
+  );
 
   const setConfirming = (next: boolean) => {
     if (!isControlled) {
@@ -128,6 +162,8 @@ export function RepeatableEntry({
     <section className={classes}>
       <div className="mb-3 flex items-center gap-2">
         <h3
+          ref={titleRef}
+          tabIndex={-1}
           className={[
             "flex-1 text-sm font-semibold",
             isEmpty ? "text-ink-muted" : "text-ink",
@@ -148,6 +184,7 @@ export function RepeatableEntry({
         ) : (
           <div className="flex gap-1">
             <IconButton
+              ref={moveUpRef}
               label={moveUpLabel}
               disabled={isFirst || !onMoveUp}
               onClick={onMoveUp}
@@ -155,6 +192,7 @@ export function RepeatableEntry({
               {UP_GLYPH}
             </IconButton>
             <IconButton
+              ref={moveDownRef}
               label={moveDownLabel}
               disabled={isLast || !onMoveDown}
               onClick={onMoveDown}

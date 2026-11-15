@@ -92,14 +92,15 @@ test.beforeEach(async ({ request }) => {
     .toBeTruthy();
 });
 
-test("only talks to the application origin and never exposes the canary", async ({
-  page,
-  baseURL,
-}) => {
+test("only talks to the application origin and never exposes the canary", async (
+  { page, baseURL },
+  testInfo,
+) => {
   const appOrigin = new URL(baseURL ?? urls.nextA).origin;
   const requestUrls: string[] = [];
   const requestBodies: string[] = [];
   const responseBodies: string[] = [];
+  const unreadableResponses: string[] = [];
   const pendingResponses: Array<Promise<void>> = [];
 
   page.on("request", (request) => {
@@ -122,7 +123,9 @@ test("only talks to the application origin and never exposes the canary", async 
         })
         .catch(() => {
           // A streamed/aborted response has no readable body; the request URL
-          // and the other captures still cover the canary check.
+          // and the other captures still cover the canary check. The URL is
+          // recorded so a fully skipped AG-UI stream stays visible.
+          unreadableResponses.push(response.url());
         }),
     );
   });
@@ -170,8 +173,19 @@ test("only talks to the application origin and never exposes the canary", async 
   const agUiBodies = requestBodies.filter((body) => body.includes("/api/copilotkit"));
   expect(agUiBodies.length, "an AG-UI request must carry the shared state").toBeGreaterThan(0);
 
-  for (const body of [...requestBodies, ...responseBodies, ...agUiBodies]) {
+  for (const body of [...requestBodies, ...responseBodies]) {
     expect(body).not.toContain(CANARY);
+  }
+
+  // A streamed SSE response may have no readable body. Surface how many were
+  // skipped, and how many of them are AG-UI, so a fully uninspected stream is
+  // visible in the report instead of disappearing silently.
+  if (unreadableResponses.length > 0) {
+    const unreadableAgUi = unreadableResponses.filter((url) => url.includes("/api/copilotkit"));
+    testInfo.annotations.push({
+      type: "unreadable response bodies",
+      description: `${unreadableResponses.length} response(s) unreadable (${unreadableAgUi.length} AG-UI): ${unreadableResponses.join(", ")}`,
+    });
   }
 
   const staticAssets = staticFiles();

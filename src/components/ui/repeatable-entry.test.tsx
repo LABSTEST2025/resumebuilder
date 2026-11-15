@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RepeatableEntry } from "./index";
-import type { RepeatableEntryLabels } from "./index";
+import type { RepeatableEntryHandle, RepeatableEntryLabels } from "./index";
 
 afterEach(cleanup);
 
@@ -72,6 +73,35 @@ describe("RepeatableEntry", () => {
     await user.click(screen.getByRole("button", { name: `Supprimer : ${TITLE}` }));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Supprimer cette entrée ?")).not.toBeInTheDocument();
+  });
+
+  it("exposes a focusable title and its move buttons through a ref", () => {
+    const ref = createRef<RepeatableEntryHandle>();
+    render(
+      <RepeatableEntry
+        ref={ref}
+        title={TITLE}
+        labels={LABELS}
+        onRemove={vi.fn()}
+        onMoveUp={vi.fn()}
+        onMoveDown={vi.fn()}
+      >
+        <p>Poste</p>
+      </RepeatableEntry>,
+    );
+
+    const title = ref.current?.title;
+    expect(title).toHaveTextContent(TITLE);
+    expect(title).toHaveAttribute("tabindex", "-1");
+    title?.focus();
+    expect(title).toHaveFocus();
+
+    expect(ref.current?.moveUp).toBe(
+      screen.getByRole("button", { name: `Monter : ${TITLE}` }),
+    );
+    expect(ref.current?.moveDown).toBe(
+      screen.getByRole("button", { name: `Descendre : ${TITLE}` }),
+    );
   });
 
   it("disables Monter on the first entry and Descendre on the last entry", () => {

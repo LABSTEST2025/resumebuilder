@@ -7,7 +7,15 @@ import {
   useConfigureSuggestions,
   type CopilotChatViewProps,
 } from "@copilotkit/react-core/v2";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Alert, Button } from "../../components/ui";
 import { useAppState } from "../../state/hooks";
@@ -115,12 +123,21 @@ function AssistantChatView(props: CopilotChatViewProps) {
   );
 }
 
+export interface AssistantPanelProps {
+  /**
+   * Control rendered in the panel header, e.g. « Masquer l'assistant ». A slot
+   * keeps the control in DOM order before the conversation, matching its
+   * visual position (UX §4.0 / §7.2).
+   */
+  headerAction?: ReactNode;
+}
+
 /**
  * S3 — assistant panel (UX §4.3). Text, A2UI cards and suggestion inputs are
  * rendered by `CopilotChat`; this wrapper localizes it, adds the context line
  * and maps run errors to the French alert with a retry action.
  */
-export function AssistantPanel() {
+export function AssistantPanel({ headerAction }: AssistantPanelProps) {
   const { agent, isReady } = useAgent();
   const offer = useAppState((state) => state.offer);
   const [error, setError] = useState<AssistantErrorCode | null>(null);
@@ -169,8 +186,9 @@ export function AssistantPanel() {
       aria-label={ASSISTANT_TITLE}
       className="flex h-screen w-[var(--assistant-w)] shrink-0 flex-col border-l border-line bg-paper"
     >
-      <header className="flex h-[var(--topbar-h)] shrink-0 items-center border-b border-line px-4">
+      <header className="flex h-[var(--topbar-h)] shrink-0 items-center gap-3 border-b border-line px-4">
         <h2 className="text-lg font-semibold">{ASSISTANT_TITLE}</h2>
+        {headerAction !== undefined ? <div className="ml-auto">{headerAction}</div> : null}
       </header>
       <p className="shrink-0 border-b border-line px-4 py-2 text-xs text-ink-muted">
         {assistantContextLine(offer)}

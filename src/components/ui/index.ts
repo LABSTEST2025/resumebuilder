@@ -9,7 +9,11 @@ export type { IconButtonProps } from "./icon-button";
 export { FRENCH_MONTHS, MonthYear } from "./month-year";
 export type { MonthOption, MonthYearProps, MonthYearValue } from "./month-year";
 export { RepeatableEntry } from "./repeatable-entry";
-export type { RepeatableEntryLabels, RepeatableEntryProps } from "./repeatable-entry";
+export type {
+  RepeatableEntryHandle,
+  RepeatableEntryLabels,
+  RepeatableEntryProps,
+} from "./repeatable-entry";
 export { StatusText } from "./status-text";
 export type { StatusTextProps, StatusTone } from "./status-text";
 export { Tag } from "./tag";

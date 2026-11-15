@@ -5,10 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import cvFull from "../contracts/fixtures/cv-full.json";
 import expectations from "../contracts/fixtures/expectations.json";
+import { openOfferTab, seedStorage, submitUrl } from "./helpers";
 import { urls } from "./ports";
-
-/** `localStorage` envelope from architecture §4.1 (shared by every e2e spec). */
-const PERSISTENCE_KEY = "atelier-cv/v1";
 
 const LUMEN_FIXTURE = `${urls.fixtures}/offers/offre-lumen.html`;
 
@@ -51,31 +49,6 @@ function decodeEntities(text: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
-}
-
-/**
- * Seeds the persisted envelope once. The guard matters for the reload test:
- * `addInitScript` runs on every navigation, and must not wipe the offer that
- * the application just saved (FR19).
- */
-async function seedStorage(page: Page): Promise<void> {
-  await page.addInitScript(
-    ({ key, envelope }) => {
-      if (window.localStorage.getItem(key) === null) {
-        window.localStorage.setItem(key, JSON.stringify(envelope));
-      }
-    },
-    { key: PERSISTENCE_KEY, envelope: { schemaVersion: 1, cv: cvFull, offer: null } },
-  );
-}
-
-async function openOfferTab(page: Page): Promise<void> {
-  await page.getByRole("tab", { name: /^Offre/ }).click();
-}
-
-async function submitUrl(page: Page, url: string): Promise<void> {
-  await page.getByLabel("Lien de l'offre").fill(url);
-  await page.getByRole("button", { name: "Analyser l'offre" }).click();
 }
 
 async function expectKeyPoints(page: Page, keyPoints: KeyPoints): Promise<void> {
