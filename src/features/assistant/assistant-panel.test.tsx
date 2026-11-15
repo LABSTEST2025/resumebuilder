@@ -181,6 +181,28 @@ describe("AssistantPanel", () => {
     });
   });
 
+  it("renders the header action inside the panel header, before the conversation", () => {
+    const { agent } = fakeAgent();
+    mocks.useAgent.mockReturnValue({ agent, isReady: true });
+
+    render(
+      <AppStoreProvider store={seededStore()}>
+        <AssistantPanel
+          headerAction={<button type="button">Masquer l&apos;assistant</button>}
+        />
+      </AppStoreProvider>,
+    );
+
+    const heading = screen.getByRole("heading", { level: 2, name: "Assistant" });
+    const action = screen.getByRole("button", { name: "Masquer l'assistant" });
+    const conversation = screen.getByTestId("chat-view");
+
+    expect(heading.parentElement).toContainElement(action);
+    expect(
+      action.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("shows the UX §6.3 error and retries the last user message", async () => {
     const { agent, subscribers } = fakeAgent();
     mocks.useAgent.mockReturnValue({ agent, isReady: true });

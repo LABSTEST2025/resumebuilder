@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 
-import { RepeatableEntry } from "../../components/ui";
+import { RepeatableEntry, type RepeatableEntryHandle } from "../../components/ui";
 import {
   CANCEL,
   CONFIRM_QUESTION,
@@ -19,7 +19,14 @@ const ENTRY_LABELS = {
   cancel: CANCEL,
 };
 
+/** DOM and focus targets of one entry, published to the editor feature. */
+export interface EntryRegistration {
+  container: HTMLDivElement;
+  focus: RepeatableEntryHandle;
+}
+
 export interface EntryCardProps {
+  entryId: string;
   title: string;
   isFirst: boolean;
   isLast: boolean;
@@ -29,15 +36,17 @@ export interface EntryCardProps {
   onRemove: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  register: (element: HTMLDivElement | null) => void;
+  registerEntry: (id: string, registration: EntryRegistration | null) => void;
   children: ReactNode;
 }
 
 /**
- * Wraps one `RepeatableEntry` and registers its DOM subtree: the parent feature
- * uses it to move the focus after add / remove / move (UX J2, §7.8).
+ * Wraps one `RepeatableEntry` and registers its DOM subtree and focus targets:
+ * the parent feature uses them to move the focus after add / remove / move
+ * (UX J2, §7.8) without querying the UI-kit markup.
  */
 export function EntryCard({
+  entryId,
   title,
   isFirst,
   isLast,
@@ -47,12 +56,31 @@ export function EntryCard({
   onRemove,
   onMoveUp,
   onMoveDown,
-  register,
+  registerEntry,
   children,
 }: EntryCardProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusRef = useRef<RepeatableEntryHandle>(null);
+
+  const register = useCallback(
+    (registration: EntryRegistration | null) => registerEntry(entryId, registration),
+    [entryId, registerEntry],
+  );
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const focus = focusRef.current;
+    if (container === null || focus === null) {
+      return;
+    }
+    register({ container, focus });
+    return () => register(null);
+  }, [register]);
+
   return (
-    <div ref={register}>
+    <div ref={containerRef}>
       <RepeatableEntry
+        ref={focusRef}
         title={title}
         labels={ENTRY_LABELS}
         isFirst={isFirst}

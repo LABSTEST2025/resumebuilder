@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import cvFullJson from "../../../contracts/fixtures/cv-full.json";
@@ -16,7 +17,12 @@ import { AppShell } from "./app-shell";
 
 // The shell only needs the assistant entry point; CopilotKit is out of scope.
 vi.mock("../assistant", () => ({
-  AssistantPanel: () => <button type="button">Message</button>,
+  AssistantPanel: ({ headerAction }: { headerAction?: ReactNode }) => (
+    <div>
+      {headerAction}
+      <button type="button">Message</button>
+    </div>
+  ),
 }));
 
 // The shell tests assert placement, tabs and banners, not the content of the
@@ -179,6 +185,40 @@ describe("AppShell — skip links", () => {
     expect(document.getElementById("main-content")?.tagName).toBe("MAIN");
     expect(document.getElementById("assistant-panel")).not.toBeNull();
   });
+
+  it("focuses the assistant when it is already open", () => {
+    mockMatchMedia(true);
+    renderShell(seededStore(fullCv(), null));
+
+    fireEvent.click(screen.getByRole("link", { name: "Aller à l'assistant" }));
+
+    expect(document.getElementById("assistant-panel")).toHaveFocus();
+  });
+
+  it("opens the collapsed docked assistant before focusing it", () => {
+    mockMatchMedia(true);
+    renderShell(seededStore(fullCv(), null));
+
+    fireEvent.click(screen.getByRole("button", { name: "Masquer l'assistant" }));
+    expect(screen.queryByRole("button", { name: "Masquer l'assistant" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Aller à l'assistant" }));
+
+    expect(screen.getByRole("button", { name: "Masquer l'assistant" })).toBeInTheDocument();
+    expect(document.getElementById("assistant-panel")).toHaveFocus();
+  });
+
+  it("opens the drawer before focusing it when the assistant is closed", () => {
+    mockMatchMedia(false);
+    renderShell(seededStore(fullCv(), null));
+
+    expect(screen.queryByRole("dialog", { name: "Assistant" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Aller à l'assistant" }));
+
+    expect(screen.getByRole("dialog", { name: "Assistant" })).toBeInTheDocument();
+    expect(document.getElementById("assistant-panel")).toHaveFocus();
+  });
 });
 
 describe("AppShell — save indicator", () => {
@@ -240,14 +280,18 @@ describe("AppShell — save indicator", () => {
 });
 
 describe("AppShell — global banners", () => {
-  it("shows the corrupt banner and dismisses it", () => {
+  it("shows the corrupt banner through Alert with a Fermer action and dismisses it", () => {
     mockMatchMedia(true);
     const storage = memoryStorage({ [PERSISTENCE_KEY]: "{not json" });
     const store = createAppStore(storage);
     renderShell(store);
 
-    expect(screen.getByText("Données réinitialisées")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Données réinitialisées");
+    expect(alert).toHaveTextContent(
+      "Les données enregistrées dans ce navigateur étaient illisibles : l'application repart d'un CV vide et sans offre.",
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "Fermer" }));
 
     expect(screen.queryByText("Données réinitialisées")).toBeNull();
     expect(store.getState().persistence.corruptDismissed).toBe(true);
@@ -290,6 +334,20 @@ describe("AppShell — assistant placement", () => {
     expect(screen.getByRole("button", { name: "Assistant" })).toHaveFocus();
   });
 
+  it("makes the page background inert while the drawer is open", () => {
+    mockMatchMedia(false);
+    renderShell(seededStore(fullCv(), null));
+
+    const workspace = document.getElementById("workspace");
+    expect(workspace).not.toHaveAttribute("inert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Assistant" }));
+    expect(workspace).toHaveAttribute("inert");
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Assistant" }), { key: "Escape" });
+    expect(workspace).not.toHaveAttribute("inert");
+  });
+
   it("traps focus inside the open drawer", () => {
     mockMatchMedia(false);
     renderShell(seededStore(fullCv(), null));
@@ -300,10 +358,13 @@ describe("AppShell — assistant placement", () => {
     const message = screen.getByRole("button", { name: "Message" });
     expect(hide).toHaveFocus();
 
-    fireEvent.keyDown(hide, { key: "Tab" });
-    expect(message).toHaveFocus();
-
-    fireEvent.keyDown(message, { key: "Tab", shiftKey: true });
+    // jsdom does not implement native Tab navigation: move the focus to the
+    // last focusable, then check the trap wraps in both directions.
+    message.focus();
+    fireEvent.keyDown(message, { key: "Tab" });
     expect(hide).toHaveFocus();
+
+    fireEvent.keyDown(hide, { key: "Tab", shiftKey: true });
+    expect(message).toHaveFocus();
   });
 });

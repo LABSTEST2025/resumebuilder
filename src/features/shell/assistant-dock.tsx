@@ -2,8 +2,7 @@
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 
-import { Button } from "../../components/ui";
-import { ASSISTANT, HIDE_ASSISTANT, SHOW_ASSISTANT } from "./texts";
+import { ASSISTANT, SHOW_ASSISTANT } from "./texts";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -26,7 +25,7 @@ export interface AssistantDockProps {
  * S0 assistant placement (UX §4.0): docked at 1280 px and above, a 44 px rail
  * when collapsed, and an overlay drawer below 1280 px. The panel stays mounted
  * while hidden so the conversation survives a toggle. The drawer traps focus
- * and closes on Escape.
+ * and closes on Escape; the shell makes the rest of the page inert meanwhile.
  */
 export function AssistantDock({ open, isWide, onToggle, onClose, children }: AssistantDockProps) {
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -69,16 +68,6 @@ export function AssistantDock({ open, isWide, onToggle, onClose, children }: Ass
           className={open ? "relative h-screen w-[var(--assistant-w)] shrink-0" : ""}
         >
           {children}
-          <Button
-            id="assistant-hide"
-            variant="secondary"
-            aria-expanded={true}
-            aria-controls="assistant-panel"
-            onClick={onToggle}
-            className="absolute right-3 top-2"
-          >
-            {HIDE_ASSISTANT}
-          </Button>
         </div>
         {open ? null : (
           <div className="flex h-screen w-[var(--rail-w)] shrink-0 border-l border-line bg-paper">
@@ -114,16 +103,6 @@ export function AssistantDock({ open, isWide, onToggle, onClose, children }: Ass
       }
     >
       {children}
-      <Button
-        id="assistant-hide"
-        variant="secondary"
-        aria-expanded={true}
-        aria-controls="assistant-panel"
-        onClick={onToggle}
-        className="absolute right-3 top-2"
-      >
-        {HIDE_ASSISTANT}
-      </Button>
     </div>
   );
 }
