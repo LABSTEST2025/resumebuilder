@@ -104,8 +104,7 @@ async function expectNoHorizontalScroll(page: Page, state: string): Promise<void
 // Analysis uses the real Crawl4AI on the local fixture, which stack B refuses.
 test.describe.configure({ timeout: 120_000 });
 
-test.beforeEach(async ({ request }, testInfo) => {
-  test.skip(testInfo.project.name !== "main", "a11y.spec.ts runs on the main stack");
+test.beforeEach(async ({ request }) => {
   await expect
     .poll(
       async () => {

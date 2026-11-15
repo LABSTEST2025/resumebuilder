@@ -41,11 +41,7 @@ async function expectRefused(page: Page, url: string): Promise<void> {
   await expect(page.getByLabel("Texte de l'offre")).toBeFocused();
 }
 
-test.beforeEach(async ({ request }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "ssrf-default",
-    "ssrf-default.spec.ts runs on the stack without the localhost option",
-  );
+test.beforeEach(async ({ request }) => {
   await expect
     .poll(
       async () => {

@@ -222,7 +222,8 @@ saisies persistent en changeant d'onglet).
 - **En-tête** (hauteur 56 px, fond `--paper`, filet bas `--line`) : nom « Atelier CV » (h1 visuel
   de 18 px, pas un lien) ; **onglets** « CV » et « Offre » (motif ARIA *tablist* : flèches
   gauche/droite, Début/Fin, activation automatique ; l'onglet Offre porte une pastille « 1 offre »
-  quand une offre est active, lue « Offre, une offre active ») ; **indicateur d'enregistrement**
+  quand une offre est active, lue « Offre, 1 offre, une offre active » : le nom accessible contient le
+  texte visible de la pastille, WCAG 2.5.3 / axe `label-content-name-mismatch`) ; **indicateur d'enregistrement**
   aligné à droite de l'espace de travail.
 - **Lien d'évitement** « Aller à l'assistant » : premier élément focalisable, visible au focus.
 - **Assistant** ancré à droite, 360 px, sur toute la hauteur de la fenêtre (il a son propre
@@ -314,7 +315,7 @@ bloquante sauf la longueur du collage d'offre (S2).
   (« Aucune expérience. Les sections vides n'apparaissent pas sur le CV. »).
 - **Région d'annonce** (`aria-live="polite"`, invisible) commune à l'éditeur pour : déplacement
   (« Expérience déplacée en position 1 sur 3. »), suppression (« Entrée supprimée. »), ajout
-  (« Expérience ajoutée. »), acceptation (« Résumé mis à jour par une proposition acceptée. »).
+  (« Expérience ajoutée. »), acceptation (« Proposition acceptée : <section> mis à jour. », ex. « Proposition acceptée : Résumé mis à jour. », comme J10.2).
 
 #### 4.1.3 Aperçu A4 (FR9, FR10)
 Barre d'outils de l'aperçu : titre « Aperçu A4 » + nombre de pages (« 1 page », « 2 pages ») +

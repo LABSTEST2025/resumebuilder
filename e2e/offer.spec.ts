@@ -102,8 +102,7 @@ async function expectKeyPoints(page: Page, keyPoints: KeyPoints): Promise<void> 
 // Playwright considers a stack ready as soon as Next answers; the Python agent
 // can still be starting. Wait for its health endpoint so the first analysis is
 // not a spurious "agent unreachable".
-test.beforeEach(async ({ request }, testInfo) => {
-  test.skip(testInfo.project.name !== "main", "offer.spec.ts runs on the main stack");
+test.beforeEach(async ({ request }) => {
   await expect
     .poll(
       async () => {

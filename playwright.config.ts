@@ -38,14 +38,19 @@ export default defineConfig({
   use: {
     viewport: { width: 1280, height: 720 },
   },
+  // Each spec runs on the stack it needs: ssrf-default.spec.ts only on stack B (localhost option
+  // off); the specs that need stack A (localhost fixtures, canary key) only on main. The others
+  // run on both. Declared here rather than with test.skip so no run reports skipped tests.
   projects: [
     {
       name: "main",
       use: { baseURL: urls.nextA },
+      testIgnore: /ssrf-default\.spec\.ts$/,
     },
     {
       name: "ssrf-default",
       use: { baseURL: urls.nextB },
+      testIgnore: /(a11y|injection|offer|privacy)\.spec\.ts$/,
     },
   ],
   webServer: [
