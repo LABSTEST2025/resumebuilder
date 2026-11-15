@@ -77,8 +77,7 @@ function staticFiles(): Array<{ path: string; content: string }> {
 
 test.describe.configure({ timeout: 120_000 });
 
-test.beforeEach(async ({ request }, testInfo) => {
-  test.skip(testInfo.project.name !== "main", "privacy.spec.ts runs on the main stack");
+test.beforeEach(async ({ request }) => {
   await expect
     .poll(
       async () => {

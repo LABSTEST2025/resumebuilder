@@ -57,8 +57,7 @@ function proposalCards(page: Page) {
 // Playwright considers a stack ready as soon as Next answers; the Python agent
 // can still be starting. This spec uses the real Crawl4AI on the local fixture,
 // so it runs on the main stack only (stack B refuses localhost).
-test.beforeEach(async ({ request }, testInfo) => {
-  test.skip(testInfo.project.name !== "main", "injection.spec.ts runs on the main stack");
+test.beforeEach(async ({ request }) => {
   await expect
     .poll(
       async () => {

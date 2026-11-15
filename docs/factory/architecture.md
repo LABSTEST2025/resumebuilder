@@ -10,7 +10,7 @@ Faits vérifiés pour ce document (le 13/11/2026) :
   `agent/main.py`, cartes à schéma fixe, versions) ;
 - paquets `@copilotkit/react-core`, `@copilotkit/runtime`, `@copilotkit/a2ui-renderer` **1.87.1**
   installés dans `.factory-scratch/` pour lire leurs types : `createCatalog(definitions, renderers,
-  { catalogId, includeBasicCatalog })` ; un rendu de composant est un `React.FC<{ props, children,
+  { catalogId, includeBasicCatalog })` (le projet n'utilise pas `includeBasicCatalog` : voir §4.7) ; un rendu de composant est un `React.FC<{ props, children,
   dispatch? }>` (il peut donc utiliser des hooks React et un contexte de l'application) ;
   `DynamicStringSchema`, `DynamicStringListSchema` exportés ; `CopilotChat` accepte `labels`
   (`Partial<CopilotChatLabels>`), `onError`, `chatView` ; `useAgent`, `useConfigureSuggestions`
@@ -132,7 +132,7 @@ d'écrire du code Next (un `AGENTS.md` racine le rappelle).
 | **T-DOMAIN** | `src/domain/` | Types et schémas Zod du CV, de l'offre, des erreurs ; opérations pures sur le CV (ajout, mise à jour, suppression, déplacement d'entrée) ; règles « vide » (FR10) ; formats (dates `MM/AAAA`, liens sans `https://`, nom de fichier PDF) ; découpage en lignes/puces ; lecture/application d'une proposition et contrôle de péremption ; libellés français des codes d'erreur | importer React, Next, CopilotKit, le store ou quoi que ce soit hors de `src/domain` (sauf `zod`) |
 | **T-STATE** | `src/state/` | Store client (`AppStore`), réducteur, persistance `localStorage` (chargement validé, détection « illisible », écriture), statut d'enregistrement, état éphémère (analyse en cours, décisions de proposition, dernier changement accepté), hooks `useAppState`/`useAppDispatch` | faire du réseau ; connaître CopilotKit ; rendre du JSX |
 | **T-UI** | `src/components/ui/` | Composants génériques UX §8.4 : `Button`, `IconButton`, `Field`, `MonthYear`, `Alert`, `StatusText`, `Tag`, `RepeatableEntry` (présentation + confirmation en ligne) | importer `features`, `state`, `server`, `a2ui` ou `domain` (props génériques uniquement) |
-| **T-DOC** | `src/features/cv-document/` | `CvDocument` : rendu **pur** (props `cv`) de la feuille de CV (UX §4.1.3), attributs `data-block` / `data-keep-with-next` pour la pagination ; feuille de style CV (`cv-document.css`) partagée aperçu/PDF | utiliser des hooks d'état, `"use client"`, le store, le navigateur (il est aussi rendu côté serveur) |
+| **T-DOC** | `src/features/cv-document/` | `CvDocument` : rendu **pur** (props `cv`) de la feuille de CV (UX §4.1.3), attributs `data-block` / `data-keep-with-next` pour la pagination ; feuille de style CV (`cv-document-css.ts (constante TS partagée par l'aperçu et `print-css.ts`)`) partagée aperçu/PDF | utiliser des hooks d'état, `"use client"`, le store, le navigateur (il est aussi rendu côté serveur) |
 | **T-EDITOR** | `src/features/cv-editor/` | Éditeur par sections (FR1–FR8), navigation « Aller à », confirmations de suppression, annonces `aria-live`, gestion du focus (UX §4.1.2), surlignage post-acceptation | écrire ailleurs que via `dispatch` ; connaître l'agent |
 | **T-PREVIEW** | `src/features/cv-preview/` | Aperçu paginé (mesure des blocs + `paginate()` pur), mise à l'échelle, légendes « Page n sur N », barre d'outils et bouton **Exporter en PDF** (appel `/api/cv/pdf`, téléchargement par blob) | générer le PDF lui-même |
 | **T-OFFER** | `src/features/offer/` | Formulaire URL / collage (contrôle de forme, compteur 50 000), appel `/api/offer/analyze`, états S2, affichage de l'offre active (texte brut, jamais HTML) | appeler l'agent ou une URL d'offre directement |
@@ -563,7 +563,11 @@ Règle de couverture FR21 (`matching.py`) : `normalize(s)` = NFKD, suppression d
 compétences + descriptions d'expériences et de projets ; une compétence est couverte si
 `normalize(label)` est une sous-chaîne de `normalize(texte_cv)`.
 
-Catalogue (`src/a2ui/definitions.ts`, `includeBasicCatalog: true` pour `Column`/`List`) :
+Catalogue (`src/a2ui/definitions.ts`, `src/a2ui/catalog.tsx`) : **réduit** aux seuls composants
+nécessaires — `filterCatalog(basicCatalog)` limité à `Column`/`List`, puis les quatre cartes, sans les
+fonctions du catalogue de base. `Image`, `Video`, `Button`, `TextField`… ne sont jamais enregistrés : si la
+garantie serveur (seul `cards.py` produit des surfaces) cédait, ils permettraient d'exfiltrer des données
+du CV ou d'envoyer des actions à l'agent (remarque d'audit #54). Un test vérifie la liste exacte :
 
 | Composant | Props (Zod) | Rendu |
 |---|---|---|
