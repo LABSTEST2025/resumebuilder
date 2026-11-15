@@ -44,7 +44,8 @@ def build_graph(
 
     ``checkpointer`` is optional: direct invocations (unit tests) do not need one,
     while the AG-UI endpoint reads the thread state before each run and therefore
-    passes an in-memory saver (architecture §4.5).
+    passes an in-memory saver it clears when the run ends (architecture §4.5,
+    §4.8).
     """
     return create_agent(
         model=model,

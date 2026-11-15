@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import analyzeOkJson from "../../contracts/fixtures/analyze-ok.json";
 import cvEmptyJson from "../../contracts/fixtures/cv-empty.json";
 import cvFullJson from "../../contracts/fixtures/cv-full.json";
 import expectations from "../../contracts/fixtures/expectations.json";
@@ -8,7 +9,7 @@ import { splitLines } from "./cv/lines";
 import { readTarget } from "./cv/proposals";
 import { Cv } from "./cv/schema";
 import { computeCoverage } from "./offer/matching";
-import { ActiveOffer, KeyPoints } from "./offer/schema";
+import { ActiveOffer, AnalyzeOk, KeyPoints } from "./offer/schema";
 
 function loadCv(fixture: string): Cv {
   if (fixture === "cv-full.json") {
@@ -46,6 +47,22 @@ describe("shared contract fixtures", () => {
     });
 
     expect(activeOffer.keyPoints).toEqual(keyPoints);
+  });
+
+  it("validates the AnalyzeOk sample the agent produces with the Zod contract", () => {
+    const parsed = AnalyzeOk.parse(analyzeOkJson);
+
+    expect(parsed.offer.keyPoints).toEqual(KeyPoints.parse(expectations.offerDemo));
+    expect(parsed.offer.analyzedAt).toBe("2026-11-13T09:42:00Z");
+    // A type drift the old key-set check missed must now fail here.
+    expect(() =>
+      AnalyzeOk.parse({
+        offer: { ...analyzeOkJson.offer, analyzedAt: "13/11/2026 à 09:42" },
+      }),
+    ).toThrow();
+    expect(() =>
+      AnalyzeOk.parse({ offer: { ...analyzeOkJson.offer, source: { kind: "url", url: "nope" } } }),
+    ).toThrow();
   });
 
   it("publishes the shared A2UI catalog id", () => {

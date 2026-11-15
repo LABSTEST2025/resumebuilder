@@ -144,9 +144,15 @@ def test_match_card_without_required_skills_uses_the_imposed_summary(
     assert data["coveredCount"] == "0"
     assert data["requiredCount"] == "0"
     assert data["required"] == []
-    assert MATCH_SCHEMA[0]["heading"] == MATCH_HEADING
-    assert REQUIRED_HEADING in {component.get("heading") for component in MATCH_SCHEMA}
-    assert PREFERRED_HEADING in {component.get("heading") for component in MATCH_SCHEMA}
+    assert MATCH_SCHEMA[0]["heading"] == {"path": "/heading"}
+    assert MATCH_SCHEMA[0]["footer"] == {"path": "/footer"}
+    literal_headings = {
+        component["heading"]
+        for component in MATCH_SCHEMA
+        if isinstance(component.get("heading"), str)
+    }
+    assert REQUIRED_HEADING in literal_headings
+    assert PREFERRED_HEADING in literal_headings
     assert REQUIRED_EMPTY_TEXT in {component.get("emptyText") for component in MATCH_SCHEMA}
     assert PREFERRED_EMPTY_TEXT in {component.get("emptyText") for component in MATCH_SCHEMA}
 

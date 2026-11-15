@@ -1,0 +1,47 @@
+{
+  "offer": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "source": {
+      "kind": "url",
+      "url": "https://emploi.exemple.fr/offres/4821-developpeur-full-stack"
+    },
+    "analyzedAt": "2026-11-13T09:42:00Z",
+    "content": "Poste : Développeur·se full-stack React / Python\nEntreprise : Lumen Santé\nLieu : Lyon (hybride, 2 jours sur site)\nType de contrat : CDI\n\nMissions\n- Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation\n- Concevoir et maintenir des API FastAPI\n- Contribuer à l'amélioration continue de la qualité et des tests automatisés\n\nCompétences requises\n- React\n- TypeScript\n- Python\n- PostgreSQL\n- Kubernetes\n\nCompétences appréciées\n- Docker\n- Norme FHIR\n- Expérience dans le secteur de la santé\n\nMots-clés\n- full-stack\n- santé\n- API\n- téléconsultation\n",
+    "truncated": false,
+    "cvWasEmpty": false,
+    "keyPoints": {
+      "jobTitle": "Développeur·se full-stack React / Python",
+      "company": "Lumen Santé",
+      "location": "Lyon (hybride, 2 jours sur site)",
+      "contractType": "CDI",
+      "missions": [
+        "Développer les nouvelles fonctionnalités de notre plateforme de téléconsultation",
+        "Concevoir et maintenir des API FastAPI",
+        "Contribuer à l'amélioration continue de la qualité et des tests automatisés"
+      ],
+      "requiredSkills": [
+        "React",
+        "TypeScript",
+        "Python",
+        "PostgreSQL",
+        "Kubernetes"
+      ],
+      "preferredSkills": [
+        "Docker",
+        "Norme FHIR",
+        "Expérience dans le secteur de la santé"
+      ],
+      "keywords": [
+        "full-stack",
+        "santé",
+        "API",
+        "téléconsultation"
+      ],
+      "cvHighlights": [
+        "React",
+        "TypeScript",
+        "Python"
+      ]
+    }
+  }
+}

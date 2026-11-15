@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any
+from collections.abc import AsyncGenerator, Callable
+from typing import Any, cast
+from uuid import uuid4
 
+from ag_ui.core import RunAgentInput
 from ag_ui_langgraph import add_langgraph_fastapi_endpoint
+from ag_ui_langgraph.agent import ProcessedEvents
 from copilotkit import LangGraphAGUIAgent
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from langchain_core.language_models import BaseChatModel
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.state import CompiledStateGraph
 from pydantic import ValidationError
 
 from resume_agent.chat.graph import build_graph
@@ -27,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 INTERNAL_ERROR_CODE = "internal"
 JSON_CONTENT_TYPE = "application/json"
+# Same bound as the Next proxy (architecture §4.4): the browser never sends more,
+# and the agent must not buffer an unbounded body before validating it.
+MAX_ANALYZE_BODY_BYTES = 1_500_000
 
 
 def _fetcher_name(settings: Settings) -> str:
@@ -66,16 +76,88 @@ def _is_json_content_type(request: Request) -> bool:
     return content_type.split(";", 1)[0].strip().lower() == JSON_CONTENT_TYPE
 
 
+async def _read_limited_body(request: Request) -> bytes:
+    """Read the body up to ``MAX_ANALYZE_BODY_BYTES``, refusing it before reading.
+
+    A declared ``Content-Length`` above the bound is rejected without touching
+    the stream; a chunked or lying client is stopped as soon as the cap is
+    crossed. Both paths map to the stable ``invalid_request`` code.
+    """
+    announced = request.headers.get("content-length", "")
+    if announced.isdigit() and int(announced) > MAX_ANALYZE_BODY_BYTES:
+        raise AppError(ErrorCode.INVALID_REQUEST)
+
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > MAX_ANALYZE_BODY_BYTES:
+            raise AppError(ErrorCode.INVALID_REQUEST)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 async def _read_analyze_request(request: Request) -> AnalyzeRequest:
     """Parse and validate the body, mapping every failure to ``invalid_request``."""
+    body = await _read_limited_body(request)
     try:
-        payload: Any = await request.json()
+        payload: Any = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         raise AppError(ErrorCode.INVALID_REQUEST) from None
     try:
         return AnalyzeRequest.model_validate(payload)
     except ValidationError:
         raise AppError(ErrorCode.INVALID_REQUEST) from None
+
+
+class _RunScopedLangGraphAGUIAgent(LangGraphAGUIAgent):
+    """AG-UI agent that forgets a thread's checkpoints as soon as its run ends.
+
+    The front resends the whole state on every run (architecture §4.8), so the
+    checkpointer only needs to live for one run. Clearing it in ``finally``
+    also covers ``RUN_ERROR`` and a client that disconnects mid-run.
+    """
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        graph: CompiledStateGraph[Any, Any, Any, Any],
+        checkpointer: BaseCheckpointSaver[Any],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(name=name, graph=graph, **kwargs)
+        self._checkpointer = checkpointer
+
+    def clone(self) -> _RunScopedLangGraphAGUIAgent:
+        """Clone for one request, keeping the shared checkpointer to clear later."""
+        return type(self)(
+            name=self.name,
+            graph=self.graph,
+            description=self.description,
+            config=dict(self.config) if self.config else None,
+            checkpointer=self._checkpointer,
+        )
+
+    async def run(self, input_data: RunAgentInput) -> AsyncGenerator[ProcessedEvents, None]:
+        """Stream the run, then delete its thread whatever the outcome."""
+        thread_id = input_data.thread_id or str(uuid4())
+        request = (
+            input_data
+            if input_data.thread_id
+            else input_data.model_copy(update={"thread_id": thread_id})
+        )
+        # The AG-UI package ships no type marker (mypy config ignores it), so
+        # restate the base signature we rely on instead of calling an untyped one.
+        run = cast(
+            Callable[[RunAgentInput], AsyncGenerator[ProcessedEvents, None]],
+            super().run,
+        )
+        try:
+            async for event in run(request):
+                yield event
+        finally:
+            await self._checkpointer.adelete_thread(thread_id)
 
 
 def create_app(
@@ -116,12 +198,16 @@ def create_app(
         return JSONResponse(AnalyzeOk(offer=offer).model_dump(mode="json", by_alias=True))
 
     # POST / runs the LangGraph agent over AG-UI; the helper also registers a
-    # /health route, so ours above must stay first to win the match.
+    # /health route, so ours above must stay first to win the match. The saver
+    # is exposed on `app.state` for the tests that check no thread survives a run.
+    checkpointer = InMemorySaver()
+    app.state.checkpointer = checkpointer
     add_langgraph_fastapi_endpoint(
         app,
-        LangGraphAGUIAgent(
+        _RunScopedLangGraphAGUIAgent(
             name="default",
-            graph=build_graph(chat_model, checkpointer=MemorySaver()),
+            graph=build_graph(chat_model, checkpointer=checkpointer),
+            checkpointer=checkpointer,
         ),
         path="/",
     )

@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { Cv } from "../domain/cv/schema";
-import { ActiveOffer, OFFER_ERROR_CODES } from "../domain/offer/schema";
+import { AnalyzeOk, OFFER_ERROR_CODES } from "../domain/offer/schema";
 import { getEnv, type ServerEnv } from "./env";
 import { errorResponse } from "./http/json-route";
 
@@ -25,9 +25,6 @@ export const AnalyzeRequestSchema = z.object({
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
-
-/** 200 body relayed to the browser once it is proven to be a valid offer. */
-const AnalyzeOkSchema = z.object({ offer: ActiveOffer });
 
 /** 4xx/5xx body relayed to the browser; the front only trusts the code. */
 const AnalyzeErrorSchema = z.object({
@@ -75,7 +72,7 @@ export async function analyzeOfferResponse(
     return errorResponse(AGENT_UNREACHABLE, 502);
   }
 
-  const schema = agentResponse.ok ? AnalyzeOkSchema : AnalyzeErrorSchema;
+  const schema = agentResponse.ok ? AnalyzeOk : AnalyzeErrorSchema;
   if (!schema.safeParse(parseJson(body)).success) {
     return errorResponse(MODEL_INVALID_RESPONSE, 502);
   }

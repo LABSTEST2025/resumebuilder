@@ -16,12 +16,12 @@ from resume_agent.domain.offer import (
 )
 
 
-def _active_offer(offer_demo: dict[str, Any], key_points: KeyPoints) -> dict[str, Any]:
+def _active_offer(offer_demo_json: dict[str, Any], key_points: KeyPoints) -> dict[str, Any]:
     return {
         "id": "offer-1",
-        "source": {"kind": "url", "url": offer_demo["url"]},
+        "source": {"kind": "url", "url": offer_demo_json["url"]},
         "analyzedAt": "2026-11-13T09:42:00Z",
-        "content": offer_demo["text"],
+        "content": offer_demo_json["text"],
         "truncated": False,
         "cvWasEmpty": False,
         "keyPoints": key_points.model_dump(by_alias=True),
@@ -36,11 +36,11 @@ def test_key_points_are_an_exact_mirror(
 
 
 def test_active_offer_accepts_url_and_text_sources(
-    offer_demo: dict[str, Any], key_points: KeyPoints
+    offer_demo_json: dict[str, Any], key_points: KeyPoints
 ) -> None:
-    url_offer = ActiveOffer.model_validate(_active_offer(offer_demo, key_points))
+    url_offer = ActiveOffer.model_validate(_active_offer(offer_demo_json, key_points))
     text_offer = ActiveOffer.model_validate(
-        {**_active_offer(offer_demo, key_points), "source": {"kind": "text"}}
+        {**_active_offer(offer_demo_json, key_points), "source": {"kind": "text"}}
     )
 
     assert isinstance(url_offer.source, UrlOfferSource)
@@ -50,27 +50,27 @@ def test_active_offer_accepts_url_and_text_sources(
 
 
 def test_active_offer_rejects_an_invalid_url(
-    offer_demo: dict[str, Any], key_points: KeyPoints
+    offer_demo_json: dict[str, Any], key_points: KeyPoints
 ) -> None:
-    payload = _active_offer(offer_demo, key_points)
+    payload = _active_offer(offer_demo_json, key_points)
     payload["source"] = {"kind": "url", "url": "not a url"}
     with pytest.raises(ValidationError):
         ActiveOffer.model_validate(payload)
 
 
 def test_active_offer_rejects_an_unknown_source_kind(
-    offer_demo: dict[str, Any], key_points: KeyPoints
+    offer_demo_json: dict[str, Any], key_points: KeyPoints
 ) -> None:
-    payload = _active_offer(offer_demo, key_points)
+    payload = _active_offer(offer_demo_json, key_points)
     payload["source"] = {"kind": "other"}
     with pytest.raises(ValidationError):
         ActiveOffer.model_validate(payload)
 
 
 def test_active_offer_rejects_content_over_the_limit(
-    offer_demo: dict[str, Any], key_points: KeyPoints
+    offer_demo_json: dict[str, Any], key_points: KeyPoints
 ) -> None:
-    payload = _active_offer(offer_demo, key_points)
+    payload = _active_offer(offer_demo_json, key_points)
     payload["content"] = "x" * (MAX_OFFER_CONTENT_LENGTH + 1)
     with pytest.raises(ValidationError):
         ActiveOffer.model_validate(payload)

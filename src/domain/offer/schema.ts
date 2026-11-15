@@ -27,8 +27,8 @@ export type OfferSource = z.infer<typeof OfferSource>;
 export const ActiveOffer = z.object({
   id: z.string(),
   source: OfferSource,
-  /** ISO 8601 UTC timestamp, set by the agent. */
-  analyzedAt: z.string(),
+  /** ISO 8601 UTC timestamp (`…Z`), set by the agent. */
+  analyzedAt: z.string().datetime(),
   content: z.string().max(MAX_OFFER_CONTENT_LENGTH),
   truncated: z.boolean(),
   cvWasEmpty: z.boolean(),
@@ -36,6 +36,11 @@ export const ActiveOffer = z.object({
 });
 
 export type ActiveOffer = z.infer<typeof ActiveOffer>;
+
+/** 200 body of `POST /offer/analyze` (architecture §4.4). */
+export const AnalyzeOk = z.object({ offer: ActiveOffer });
+
+export type AnalyzeOk = z.infer<typeof AnalyzeOk>;
 
 /**
  * Stable error codes shared by the agent, Next and the browser (architecture
