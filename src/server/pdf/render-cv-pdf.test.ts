@@ -7,10 +7,13 @@ import { createEmptyCv } from "../../domain/cv/empty";
 import { Cv } from "../../domain/cv/schema";
 import { CV_DOCUMENT_CSS } from "../../features/cv-document";
 import {
+  BROWSER_LAUNCH_TIMEOUT_MS,
   buildCvHtml,
   escapeHtml,
+  PDF_RENDER_TIMEOUT_MS,
   pdfContentDisposition,
   pdfResponse,
+  type PdfBrowserEngine,
   type PdfRequest,
 } from "./render-cv-pdf";
 
@@ -118,10 +121,14 @@ describe("renderCvPdf", () => {
 
     expect(pdf).toEqual(new Uint8Array(Buffer.from("%PDF")));
     expect(launch).toHaveBeenCalledTimes(1);
-    expect(launch).toHaveBeenCalledWith({ headless: true, chromiumSandbox: true });
+    expect(launch).toHaveBeenCalledWith({
+      headless: true,
+      chromiumSandbox: true,
+      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+    });
     expect(page.setContent).toHaveBeenCalledWith(expect.any(String), {
       waitUntil: "load",
-      timeout: 10_000,
+      timeout: PDF_RENDER_TIMEOUT_MS,
     });
   });
 
@@ -137,7 +144,11 @@ describe("renderCvPdf", () => {
     await renderer.renderCvPdf(fullCv());
 
     expect(launch).toHaveBeenCalledTimes(2);
-    expect(launch).toHaveBeenNthCalledWith(2, { headless: true, chromiumSandbox: false });
+    expect(launch).toHaveBeenNthCalledWith(2, {
+      headless: true,
+      chromiumSandbox: false,
+      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+    });
   });
 
   it("propagates any other launch failure instead of silently disabling the sandbox", async () => {
@@ -159,12 +170,63 @@ describe("renderCvPdf", () => {
       const rendering = renderer.renderCvPdf(fullCv());
       const rejection = expect(rendering).rejects.toThrow("PDF render timed out");
       await vi.advanceTimersByTimeAsync(0);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(PDF_RENDER_TIMEOUT_MS);
       await rejection;
       expect(browser.close).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("frees the render slot when a hung launch hits the single export deadline (findings #117, #119)", async () => {
+    const { renderer } = await loadRendererWithMockedBrowser();
+    const engine: PdfBrowserEngine = {
+      launch: vi.fn(() => new Promise<Browser>(() => undefined)),
+    };
+    const request: PdfRequest = { cv: fullCv() };
+
+    vi.useFakeTimers();
+    try {
+      const first = pdfResponse(request, (cv) => renderer.renderCvPdf(cv, engine));
+      const rejection = expect(first).rejects.toThrow("PDF render timed out");
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(engine.launch).toHaveBeenCalledWith({
+        headless: true,
+        chromiumSandbox: true,
+        timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+      });
+
+      await vi.advanceTimersByTimeAsync(PDF_RENDER_TIMEOUT_MS);
+      await rejection;
+
+      // The single slot is free again: a following export is served.
+      const render = vi.fn().mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+      const second = await pdfResponse(request, render);
+      expect(second.status).toBe(200);
+      expect(render).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not await a hung browser.close before freeing the slot (finding #119)", async () => {
+    const { renderer } = await loadRendererWithMockedBrowser();
+    const { browser } = fakeBrowser();
+    browser.close.mockReturnValue(new Promise<void>(() => undefined));
+    const engine: PdfBrowserEngine = {
+      launch: vi.fn().mockResolvedValue(browser as unknown as Browser),
+    };
+    const request: PdfRequest = { cv: fullCv() };
+
+    const response = await pdfResponse(request, (cv) => renderer.renderCvPdf(cv, engine));
+
+    expect(response.status).toBe(200);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+
+    const render = vi.fn().mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    expect((await pdfResponse(request, render)).status).toBe(200);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 });
 

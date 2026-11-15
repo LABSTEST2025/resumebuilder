@@ -438,6 +438,7 @@ non conforme ⇒ `model_invalid_response`. Délai côté Next : 75 s (20 s de r�
 type PdfRequest = { cv: Cv };          // ≤ 1 Mo, validé par Zod
 // 200 : application/pdf ; Content-Disposition: attachment; filename="CV.pdf"; filename*=UTF-8''<pdfFileName(cv)>
 // 400 invalid_request ; 500 { error: { code: "pdf_failed" } }
+// 503 { error: { code: "pdf_failed" } } : un export est déjà en cours (un seul rendu Chromium à la fois, findings #85/#118/#120)
 // src/server/pdf/render-cv-pdf.ts
 export async function renderCvPdf(cv: Cv): Promise<Uint8Array>;
 export function buildCvHtml(cv: Cv, fonts: EmbeddedFonts): string;   // pur, testé unitairement

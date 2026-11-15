@@ -25,6 +25,16 @@ export const PDF_FAILURE_CODE = "pdf_failed";
 /** Architecture §7.7: one export gets 10 s, from layout to PDF bytes. */
 export const PDF_RENDER_TIMEOUT_MS = 10_000;
 
+/** Message of the single export deadline (findings #117 and #119). */
+const PDF_TIMEOUT_MESSAGE = "PDF render timed out";
+
+/**
+ * Short bound for `chromium.launch` (findings #117 and #119). The launch is
+ * part of the export budget, and Playwright's default (180 s per attempt, two
+ * attempts on the first export) would vastly exceed it.
+ */
+export const BROWSER_LAUNCH_TIMEOUT_MS = 5_000;
+
 /**
  * At most one Chromium renders at a time (finding #85): the loopback route is
  * reachable by any local process, so unbounded exports could exhaust CPU and
@@ -105,6 +115,22 @@ const SANDBOX_UNAVAILABLE = /No usable sandbox|Chromium sandboxing failed/i;
 let sandboxSupported: boolean | undefined;
 
 /**
+ * The browser operations Chromium needs, behind an interface so tests can
+ * simulate a hung launch or close without a real process (finding #119).
+ */
+export interface PdfBrowserEngine {
+  launch(options: {
+    headless: boolean;
+    chromiumSandbox: boolean;
+    timeout: number;
+  }): Promise<Browser>;
+}
+
+const PLAYWRIGHT_ENGINE: PdfBrowserEngine = {
+  launch: (options) => chromium.launch(options),
+};
+
+/**
  * Launches Chromium with its OS sandbox when the host allows it (finding #84).
  *
  * Playwright defaults `chromiumSandbox` to `false`, which runs Chromium with
@@ -116,10 +142,14 @@ let sandboxSupported: boolean | undefined;
  * misconfiguration is not silently masked. The probe only costs something on
  * the first export of a process.
  */
-async function launchBrowser(): Promise<Browser> {
+async function launchBrowser(engine: PdfBrowserEngine): Promise<Browser> {
   if (sandboxSupported !== false) {
     try {
-      const browser = await chromium.launch({ headless: true, chromiumSandbox: true });
+      const browser = await engine.launch({
+        headless: true,
+        chromiumSandbox: true,
+        timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+      });
       sandboxSupported = true;
       return browser;
     } catch (error) {
@@ -129,22 +159,36 @@ async function launchBrowser(): Promise<Browser> {
       sandboxSupported = false;
     }
   }
-  return chromium.launch({ headless: true, chromiumSandbox: false });
+  return engine.launch({
+    headless: true,
+    chromiumSandbox: false,
+    timeout: BROWSER_LAUNCH_TIMEOUT_MS,
+  });
 }
 
 /**
- * Bounds one operation with `timeoutMs`. `page.pdf` has no timeout option in
- * Playwright, so the shared 10 s budget (architecture §7.7) is enforced here;
- * the caller's `finally` closes the browser, which aborts the work.
+ * Bounds the whole launch-to-PDF sequence with one deadline (findings #117 and
+ * #119). `page.pdf` has no timeout option in Playwright, and `launch`,
+ * `newContext`, `newPage` and `setContent` each have their own unbounded
+ * failure modes, so the budget is enforced around the sequence rather than per
+ * step.
+ *
+ * When the deadline wins, the losing operation keeps running; its eventual
+ * rejection is swallowed by the caller so it cannot surface as an unhandled
+ * rejection.
  */
 async function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
   message: string,
+  onTimeout: () => void,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(message));
+    }, timeoutMs);
   });
   try {
     return await Promise.race([operation, deadline]);
@@ -158,13 +202,40 @@ async function withTimeout<T>(
  * boundary (NFR4): JavaScript is disabled and every request except the
  * in-memory document (`data:` / `about:`) is aborted, so CV data can never
  * trigger a network access.
+ *
+ * The entire launch-to-PDF sequence shares one 10 s deadline (findings #117
+ * and #119). `browser.close()` is started in the background and never awaited:
+ * a browser that hangs while closing must not keep the single render slot
+ * taken, or every later export would get 503 until the process restarts.
  */
-export async function renderCvPdf(cv: Cv): Promise<Uint8Array> {
+export async function renderCvPdf(
+  cv: Cv,
+  engine: PdfBrowserEngine = PLAYWRIGHT_ENGINE,
+): Promise<Uint8Array> {
   const fonts = await loadEmbeddedFonts();
   const html = buildCvHtml(cv, fonts);
 
-  const browser = await launchBrowser();
-  try {
+  let browser: Browser | null = null;
+  let closeStarted = false;
+  let timedOut = false;
+
+  function closeBrowser(): void {
+    if (browser === null || closeStarted) {
+      return;
+    }
+    closeStarted = true;
+    // Never await: a stuck close must not hold the render slot.
+    void browser.close().catch(() => undefined);
+  }
+
+  const rendering = (async () => {
+    browser = await launchBrowser(engine);
+    if (timedOut) {
+      // The deadline fired while the launch was pending: close this browser at
+      // once instead of letting it run with no owner.
+      closeBrowser();
+      throw new Error(PDF_TIMEOUT_MESSAGE);
+    }
     const context = await browser.newContext({ javaScriptEnabled: false });
     await context.route("**/*", async (route) => {
       const url = route.request().url();
@@ -177,18 +248,25 @@ export async function renderCvPdf(cv: Cv): Promise<Uint8Array> {
 
     const page = await context.newPage();
     await page.setContent(html, { waitUntil: "load", timeout: PDF_RENDER_TIMEOUT_MS });
-    const pdf = await withTimeout(
-      page.pdf({
-        format: "A4",
-        printBackground: true,
-        preferCSSPageSize: true,
-      }),
-      PDF_RENDER_TIMEOUT_MS,
-      "PDF render timed out",
-    );
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
     return new Uint8Array(pdf);
+  })();
+
+  // If the deadline wins, the rendering continues in the background; its
+  // eventual rejection must not become an unhandled rejection.
+  void rendering.catch(() => undefined);
+
+  try {
+    return await withTimeout(rendering, PDF_RENDER_TIMEOUT_MS, PDF_TIMEOUT_MESSAGE, () => {
+      timedOut = true;
+      closeBrowser();
+    });
   } finally {
-    await browser.close();
+    closeBrowser();
   }
 }
 
