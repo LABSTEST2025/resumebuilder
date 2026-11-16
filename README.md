@@ -130,10 +130,19 @@ l'origine de l'application et qu'aucune clé de test ne fuit dans les réponses,
 l'état AG-UI ou les journaux de l'agent.
 
 
-## Screenshot
+## Screenshot Page Principale
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshot/sc02.png">
+  <source media="(prefers-color-scheme: light)" srcset="screenshot/sc02.png">
+  <img alt="Screenshot 1" src="screenshot/sc02.png">
+</picture>
+
+
+## Screenshot Résumé de l'offre
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshot/sc01.png">
   <source media="(prefers-color-scheme: light)" srcset="screenshot/sc01.png">
-  <img alt="Screenshot 1" src="screenshot/sc01.png">
+  <img alt="Screenshot 2" src="screenshot/sc01.png">
 </picture>
